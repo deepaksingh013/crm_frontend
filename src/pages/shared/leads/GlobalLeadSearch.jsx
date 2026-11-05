@@ -6,6 +6,7 @@ import Cookies from 'js-cookie'
 import toast from 'react-hot-toast'
 import TableSkeleton from '../../../components/table/TableSkeleton'
 import { apiGet } from '../../../redux/apiMethods'
+import { useAuth } from '../../../hooks/useAuth'
 import AssignModal from './AssignModal'
 import LeadStatusUpdateModal from '../../telecaller/sales-management/LeadStatusUpdateModal'
 
@@ -57,11 +58,11 @@ const formatValue = (value) => {
 const LEAD_COLUMNS = [
   { label: 'Created Date', keys: ['createdAt', 'createdDate', 'createdOn', 'dateCreated'] },
   { label: 'Campaign Name', keys: ['campaignName', 'campaign.name', 'campaign.title', 'campaign.campaignName', 'campaign'] },
+  { label: 'Lead Name', keys: ['name', 'fullName', 'customerName', 'leadName'] },
   { label: 'Mobile', keys: ['mobile', 'phone', 'phoneNumber', 'contact', 'number'] },
   { label: 'Alternate Number', keys: ['alternateNumber', 'alternatePhone', 'alternateMobile', 'secondaryPhone', 'altPhone'] },
   { label: 'City', keys: ['city', 'town'] },
   { label: 'Pincode', keys: ['pincode', 'pinCode', 'postalCode', 'zipCode'] },
-  { label: 'Address', keys: ['address', 'customerAddress', 'fullAddress', 'location', 'address.line1', 'address.addressLine', 'address.street'] },
   { label: 'Assigned To', keys: ['tcName', 'telecallerName', 'assignedTo.name', 'assignedTo.fullName', 'telecaller.name', 'tc.name', 'assignedUser.name'] },
   { label: 'Status', keys: ['status', 'leadStatus', 'state', 'lead_state'] },
 ]
@@ -97,6 +98,15 @@ const getLeadField = (lead, aliases) => {
   return null
 }
 
+const getLeadName = (lead) => {
+  const name = getLeadField(lead, ['name', 'fullName', 'customerName', 'leadName'])
+  if (name) return name
+
+  const firstName = getLeadField(lead, ['firstName', 'firstname', 'first_name'])
+  const lastName = getLeadField(lead, ['lastName', 'lastname', 'last_name'])
+  return [firstName, lastName].filter(Boolean).join(' ') || null
+}
+
 const formatCreatedDate = (value) => {
   if (!value) return '—'
   const date = new Date(value)
@@ -111,6 +121,9 @@ const formatCreatedDate = (value) => {
 
 const GlobalLeadSearch = () => {
   const dispatch = useDispatch()
+  const { role } = useAuth()
+  const isTelecaller = ['tc', 'telecaller', 'tele caller', 'tele-caller']
+    .includes(String(role || '').toLowerCase().trim())
   const [searchParams] = useSearchParams()
   const number = searchParams.get('number') || ''
   const [leads, setLeads] = useState([])
@@ -280,7 +293,9 @@ const GlobalLeadSearch = () => {
                 flattenedLeads.map((lead, index) => (
                   <tr key={lead._id || lead.id || index}>
                     {LEAD_COLUMNS.map((column) => {
-                      const value = getLeadField(lead, column.keys)
+                      const value = column.label === 'Lead Name'
+                        ? getLeadName(lead)
+                        : getLeadField(lead, column.keys)
                       const displayValue = column.label === 'Created Date'
                         ? formatCreatedDate(value)
                         : formatValue(value)
@@ -295,16 +310,18 @@ const GlobalLeadSearch = () => {
                     })}
                     <td className="whitespace-nowrap px-3 py-2">
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLeadToAssign(leads[index])
-                            setIsAssignModalOpen(true)
-                          }}
-                          className="app-table-btn"
-                        >
-                          Assign
-                        </button>
+                        {!isTelecaller && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLeadToAssign(leads[index])
+                              setIsAssignModalOpen(true)
+                            }}
+                            className="app-table-btn"
+                          >
+                            Assign
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setLeadToUpdate(leads[index])}

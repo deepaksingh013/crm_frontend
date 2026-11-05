@@ -191,6 +191,16 @@ const getRoleLabel = (user) => {
   return ROLE_LABELS[role] || role
 }
 
+const normalizeUserRole = (role) => {
+  const normalized = String(role || '').toLowerCase().trim()
+
+  if (['tc', 'telecaller', 'tele caller', 'tele-caller'].includes(normalized)) return 'tc'
+  if (['tl', 'teamleader', 'team leader', 'team-leader', 'team_leader'].includes(normalized)) return 'tl'
+  if (normalized === 'manager') return 'manager'
+
+  return normalized
+}
+
 const getUserId = (user) =>
   user?._id ||
   user?.id ||
@@ -249,11 +259,37 @@ const LeadDetails = () => {
   const [selectedTcId, setSelectedTcId] =
     useState('')
 
+  const [selectedTcRole, setSelectedTcRole] =
+    useState('')
+
+  const [userSearch, setUserSearch] =
+    useState('')
+
+  const [showUserSuggestions, setShowUserSuggestions] =
+    useState(false)
+
   const [telecallers, setTelecallers] =
     useState([])
 
   const [telecallersLoading, setTelecallersLoading] =
     useState(false)
+
+  const filteredUsers = useMemo(() => {
+    const search = userSearch.trim().toLowerCase()
+
+    return telecallers.filter((user) => {
+      if (normalizeUserRole(getUserRole(user)) !== selectedTcRole) return false
+      if (!search) return true
+
+      return [
+        getUserName(user),
+        user?.email,
+        user?.user?.email,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(search))
+    })
+  }, [telecallers, selectedTcRole, userSearch])
 
   const [totalLeads, setTotalLeads] =
     useState(0)
@@ -272,7 +308,6 @@ const LeadDetails = () => {
     useState(false)
   const [leadToUpdate, setLeadToUpdate] = useState(null)
 
-  // Import
   const [isImportModalOpen, setIsImportModalOpen] =
     useState(false)
 
@@ -295,17 +330,12 @@ const LeadDetails = () => {
 
   const transferMode = selectedLeadIds.length > 0 ? 'selected' : 'count'
 
-  // Table filters, also sent with "transfer by count" so the
-  // backend picks exactly the top N rows the table shows
-  const leadFilters = useMemo(() => {
+ const leadFilters = useMemo(() => {
     const filters = {}
 
     if (statusFilter) filters.status = statusFilter
     if (selectedTcId) filters.assignedTo = selectedTcId
     if (filterQuery.trim()) filters.search = filterQuery.trim()
-
-    // Picked dates are local days, and the Date column shows
-    // local time - so send the exact local start / end of day.
     if (fromDate || toDate) filters.dateField = 'createdAt'
     if (fromDate) filters.fromDate = new Date(`${fromDate}T00:00:00`).toISOString()
     if (toDate) filters.toDate = new Date(`${toDate}T23:59:59.999`).toISOString()
@@ -313,8 +343,6 @@ const LeadDetails = () => {
     return filters
   }, [statusFilter, selectedTcId, filterQuery, fromDate, toDate])
 
-  // Filters the visible rows were loaded with (search is
-  // debounced, so leadFilters can be ahead of the table)
   const loadedFiltersRef = useRef(leadFilters)
 
   useEffect(() => {
@@ -375,7 +403,6 @@ const LeadDetails = () => {
     fetchTelecallers()
   }, [])
 
-  // Reloaded on every open so new / deleted campaigns show up
   useEffect(() => {
     if (!isTransferModalOpen) return undefined
 
@@ -391,8 +418,6 @@ const LeadDetails = () => {
           response,
         ]
         const list = candidates.find(Array.isArray) || []
-        // Deleted campaigns are only marked inactive, and the
-        // backend refuses them as a destination
         if (active) setCampaignOptions(list.filter((item) => item?.isActive !== false))
       })
       .catch((requestError) => {
@@ -632,8 +657,6 @@ const LeadDetails = () => {
       return
     }
 
-    // Selected: only leads still in this tab's status move.
-    // Count: top N rows of the table as currently filtered.
     const tableFilters = loadedFiltersRef.current
     const payload = transferMode === 'selected'
       ? { targetCampaignId, leadIds: selectedLeadIds, status: tableFilters.status }
@@ -661,8 +684,6 @@ const LeadDetails = () => {
         : `/campaigns/${campaignId}/leads/transfer-by-count`
       const response = await dispatch(apiPost(endpoint, payload))
 
-      // What the server actually moved - can be fewer than asked
-      // if some leads changed status since the table loaded
       const movedCount = Number(response?.data?.movedCount) || 0
       const skippedCount = transferMode === 'selected'
         ? response?.data?.notFoundIds?.length || 0
@@ -1183,80 +1204,143 @@ const LeadDetails = () => {
           {!loading &&
             !error && (
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:ml-auto lg:w-auto lg:justify-end">
-                <div className="relative min-w-0 basis-full sm:basis-auto sm:flex-1 lg:flex-none">
-                  <UserRound
-                    size={15}
-                    className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--muted)]"
-                  />
+                {isAdmin && (
                   <select
-                    value={
-                      selectedTcId
-                    }
-                    onChange={(
-                      event
-                    ) => {
-                      setSelectedTcId(
-                        event.target
-                          .value
-                      )
-
+                    aria-label="Filter users by role"
+                    value={selectedTcRole}
+                    onChange={(event) => {
+                      setSelectedTcRole(event.target.value)
+                      setSelectedTcId('')
+                      setUserSearch('')
                       resetToFirstPage()
                     }}
-                    disabled={
-                      telecallersLoading
-                    }
-                    className="h-9 w-full min-w-0 appearance-none rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-sm font-medium text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/10 disabled:cursor-not-allowed disabled:opacity-60 lg:min-w-[11rem]"
+                    disabled={telecallersLoading}
+                    className="h-9 min-w-0 basis-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/10 disabled:cursor-not-allowed disabled:opacity-60 sm:basis-auto lg:min-w-[9rem]"
                   >
                     <option value="">
-                      {telecallersLoading
-                        ? 'Loading TC...'
-                        : 'All Users'}
+                      {telecallersLoading ? 'Loading users...' : 'Select role'}
                     </option>
+                    <option value="manager">Manager</option>
+                    <option value="tl">Team Leader</option>
+                    <option value="tc">Telecaller</option>
+                  </select>
+                )}
 
-                    {telecallers.map(
-                      (
-                        telecaller
-                      ) => {
-                        const userId =
-                          getUserId(
-                            telecaller
+                {isAdmin && selectedTcRole ? (
+                  <div className="relative min-w-0 basis-full sm:basis-auto sm:flex-1 lg:flex-none">
+                    <Search
+                      size={15}
+                      className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--muted)]"
+                    />
+                    <input
+                      type="search"
+                      role="combobox"
+                      aria-label={`Search ${getRoleLabel({ role: selectedTcRole })} users`}
+                      aria-expanded={showUserSuggestions}
+                      aria-controls="lead-user-suggestions"
+                      aria-autocomplete="list"
+                      aria-haspopup="listbox"
+                      autoComplete="off"
+                      placeholder={`Search ${getRoleLabel({ role: selectedTcRole })}...`}
+                      value={userSearch}
+                      onFocus={() => setShowUserSuggestions(true)}
+                      onBlur={() => setShowUserSuggestions(false)}
+                      onChange={(event) => {
+                        setUserSearch(event.target.value)
+                        setSelectedTcId('')
+                        setShowUserSuggestions(true)
+                        resetToFirstPage()
+                      }}
+                      disabled={telecallersLoading}
+                      className="h-9 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-sm font-medium text-[var(--text)] outline-none transition placeholder:font-normal placeholder:text-[var(--muted)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/10 disabled:cursor-not-allowed disabled:opacity-60 lg:min-w-[13rem]"
+                    />
+                    {showUserSuggestions && (
+                      <div
+                        id="lead-user-suggestions"
+                        role="listbox"
+                        className="absolute left-0 top-full z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg"
+                      >
+                        {filteredUsers.length ? filteredUsers.map((user) => {
+                          const userId = getUserId(user)
+                          if (!userId) return null
+
+                          return (
+                            <button
+                              key={userId}
+                              type="button"
+                              role="option"
+                              aria-selected={selectedTcId === String(userId)}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                setSelectedTcId(String(userId))
+                                setUserSearch(getUserName(user))
+                                setShowUserSuggestions(false)
+                                resetToFirstPage()
+                              }}
+                              className="block w-full rounded-md px-3 py-2 text-left text-sm text-[var(--text)] transition hover:bg-[var(--surface-alt)]"
+                            >
+                              <span className="block truncate font-medium">{getUserName(user)}</span>
+                              {(user?.email || user?.user?.email) && (
+                                <span className="block truncate text-xs text-[var(--muted)]">
+                                  {user?.email || user?.user?.email}
+                                </span>
+                              )}
+                            </button>
                           )
+                        }) : (
+                          <p className="px-3 py-2 text-sm text-[var(--muted)]">
+                            {telecallersLoading ? 'Loading users...' : 'No users found.'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : !isAdmin ? (
+                  <div className="relative min-w-0 basis-full sm:basis-auto sm:flex-1 lg:flex-none">
+                    <UserRound
+                      size={15}
+                      className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--muted)]"
+                    />
+                    <select
+                      value={selectedTcId}
+                      onChange={(event) => {
+                        setSelectedTcId(event.target.value)
+                        resetToFirstPage()
+                      }}
+                      disabled={telecallersLoading}
+                      className="h-9 w-full min-w-0 appearance-none rounded-lg border border-[var(--border)] bg-[var(--surface)] pl-9 pr-9 text-sm font-medium text-[var(--text)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/10 disabled:cursor-not-allowed disabled:opacity-60 lg:min-w-[11rem]"
+                    >
+                      <option value="">
+                        {telecallersLoading ? 'Loading TC...' : 'All Users'}
+                      </option>
+                      {telecallers.map((telecaller) => {
+                        const userId = getUserId(telecaller)
 
                         return userId ? (
-                          <option
-                            key={
-                              userId
-                            }
-                            value={
-                              userId
-                            }
-                          >
-                            {getUserName(
-                              telecaller
-                            )}
-                            {getRoleLabel(telecaller)
-                              ? ` (${getRoleLabel(telecaller)})`
-                              : ''}
+                          <option key={userId} value={userId}>
+                            {getUserName(telecaller)}
+                            {getRoleLabel(telecaller) ? ` (${getRoleLabel(telecaller)})` : ''}
                           </option>
                         ) : null
-                      }
-                    )}
-                  </select>
-
-                  <ChevronDown
-                    size={14}
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
-                  />
-                </div>
+                      })}
+                    </select>
+                    <ChevronDown
+                      size={14}
+                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                    />
+                  </div>
+                ) : null}
 
                 {/* CLEAR TC */}
-                {selectedTcId && (
+                {(selectedTcId || selectedTcRole || userSearch) && (
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedTcId(
                         ''
                       )
+                      setSelectedTcRole('')
+                      setUserSearch('')
 
                       resetToFirstPage()
                     }}
@@ -1346,21 +1430,22 @@ const LeadDetails = () => {
                     <button
                       key={value}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => {
                         setStatusFilter(value)
                         resetToFirstPage()
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${isActive
-                          ? 'bg-[var(--surface)] text-[var(--primary)] shadow-sm ring-1 ring-[var(--border)]'
-                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                          ? 'bg-[var(--primary)] text-white shadow-sm ring-1 ring-[var(--primary)]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
                         }`}
                     >
                       {label}
                       {typeof count === 'number' && (
                         <span
-                          className={`rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums ${isActive
-                              ? 'bg-blue-50 text-[var(--primary)]'
-                              : 'bg-[var(--surface)] text-[var(--muted)]'
+                          className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums ${isActive
+                              ? 'bg-white/20 text-white'
+                              : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
                             }`}
                         >
                           {count}
@@ -1375,7 +1460,7 @@ const LeadDetails = () => {
                 <p className="text-xs font-medium text-[var(--muted)]">
                   Total {getStatusLabel(statusFilter)} Leads
                 </p>
-                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-sm font-bold tabular-nums text-[var(--primary)]">
+                <span className="rounded-lg border border-blue-200 bg-blue-100 px-2.5 py-1 text-base font-extrabold tabular-nums text-blue-800 shadow-sm">
                   {loading ? '...' : totalLeads}
                 </span>
               </div>

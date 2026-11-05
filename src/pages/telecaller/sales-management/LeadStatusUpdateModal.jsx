@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import Cookies from 'js-cookie';
 import { toast } from 'react-hot-toast';
-import { CheckCircle2, Loader2, X, Pencil, Ban, Clock3, PhoneOff,} from 'lucide-react';
+import { Ban, CheckCircle2, Clock3, Loader2, Pencil, PhoneOff, X } from 'lucide-react';
 
 const STATUS_OPTIONS = [
   {
@@ -116,14 +116,6 @@ const NOT_CONNECTED_REASONS = [
 const STATUS_FIELDS = {
   success: [
     {
-      name: 'customerName',
-      label: 'Customer Name',
-      placeholder: 'Customer name',
-      required: true,
-      type: 'text',
-      readOnly: true,
-    },
-    {
       name: 'customerPhone',
       label: 'Mobile Number',
       placeholder: 'Mobile number',
@@ -136,12 +128,15 @@ const STATUS_FIELDS = {
       label: 'Alternate Number',
       placeholder: 'Enter alternate number',
       type: 'tel',
+      maxLength: 20,
     },
     {
       name: 'pincode',
       label: 'Pincode',
       placeholder: 'Enter pincode',
       type: 'text',
+      maxLength: 6,
+      inputMode: 'numeric',
     },
     {
       name: 'product',
@@ -156,6 +151,7 @@ const STATUS_FIELDS = {
       placeholder: 'Enter amount',
       required: true,
       type: 'number',
+      min: 0.01,
     },
     {
       name: 'address',
@@ -164,6 +160,7 @@ const STATUS_FIELDS = {
       type: 'textarea',
       rows: 2,
       fullWidth: true,
+      maxLength: 500,
     },
   ],
 
@@ -185,6 +182,7 @@ const STATUS_FIELDS = {
       required: true,
       type: 'textarea',
       rows: 3,
+      maxLength: 500,
     },
   ],
 
@@ -402,7 +400,8 @@ const normalizeStatus = (value) => {
     value ?? ''
   )
     .toLowerCase()
-    .trim();
+    .trim()
+    .replace(/[\s_-]+/g, '');
 
   if (!normalized) {
     return 'pending';
@@ -412,7 +411,7 @@ const normalizeStatus = (value) => {
     STATUS_ALIASES
   ).find(
     ([, aliases]) =>
-      aliases.includes(normalized)
+      aliases.some((alias) => alias.replace(/[\s_-]+/g, '') === normalized)
   );
 
   return (
@@ -455,14 +454,7 @@ const getToken = (authToken) => {
     return authToken;
   }
 
-  try {
-    return (
-      Cookies.get('token') ||
-      null
-    );
-  } catch {
-    return null;
-  }
+  return Cookies.get('token') || null;
 };
 
 const getInitialForm = (lead) => {
@@ -486,40 +478,83 @@ const getInitialForm = (lead) => {
   );
 };
 
-const validateForm = (
-  status,
-  form
-) => {
-  if (!status) {
-    return 'Please select a status.';
+const validateForm = (status, form) => {
+  const errors = {};
+  const customerName = String(form.customerName ?? '').trim();
+  const customerPhone = String(form.customerPhone ?? '').trim();
+  const alternateNumber = String(form.alternateNumber ?? '').trim();
+  const pincode = String(form.pincode ?? '').trim();
+  const amount = String(form.amount ?? '').trim();
+  const reason = String(form.reason ?? '').trim();
+  const remark = String(form.remark ?? '').trim();
+
+  if (!status) errors.status = 'Please select a status.';
+
+  if (!customerName) {
+    errors.customerName = 'Customer name is required.';
+  } else if (customerName.length > 100) {
+    errors.customerName = 'Customer name must be 100 characters or fewer.';
+  } else if (!/^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]*$/u.test(customerName)) {
+    errors.customerName = 'Use letters, spaces, apostrophes, periods, or hyphens only.';
   }
 
-  const fields =
-    STATUS_FIELDS[status] || [];
-
-  for (const field of fields) {
-    if (!field.required) {
-      continue;
+  if (status === 'success') {
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+    if (!customerPhone) {
+      errors.customerPhone = 'Mobile number is required.';
+    } else if (!/^[+\d\s().-]+$/.test(customerPhone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+      errors.customerPhone = 'Enter a valid phone number with 7 to 15 digits.';
     }
 
-    const value = String(
-      form[field.name] ?? ''
-    ).trim();
+    if (alternateNumber) {
+      const alternateDigits = alternateNumber.replace(/\D/g, '');
+      if (!/^[+\d\s().-]+$/.test(alternateNumber) || alternateDigits.length < 7 || alternateDigits.length > 15) {
+        errors.alternateNumber = 'Enter a valid phone number with 7 to 15 digits.';
+      } else if (alternateDigits === phoneDigits) {
+        errors.alternateNumber = 'Alternate number must differ from the mobile number.';
+      }
+    }
 
-    if (!value) {
-      return `${field.label} is required.`;
+    if (pincode && !/^\d{6}$/.test(pincode)) {
+      errors.pincode = 'Pincode must contain exactly 6 digits.';
+    }
+
+    const amountValue = Number(amount);
+    if (!amount) {
+      errors.amount = 'Amount is required.';
+    } else if (!Number.isFinite(amountValue) || amountValue <= 0) {
+      errors.amount = 'Enter an amount greater than zero.';
+    } else if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
+      errors.amount = 'Enter a valid amount with no more than 2 decimal places.';
     }
   }
 
-  if (
-    status === 'hold' &&
-    form.holdDate &&
-    form.holdDate < getToday()
-  ) {
-    return 'Hold date cannot be in the past.';
+  if (status === 'hold') {
+    if (!form.holdDate) {
+      errors.holdDate = 'Follow-up date is required.';
+    } else if (form.holdDate < getToday()) {
+      errors.holdDate = 'Follow-up date cannot be in the past.';
+    }
   }
 
-  return null;
+  if (status === 'rejected') {
+    if (!reason) errors.reason = 'Rejection reason is required.';
+    else if (reason.length < 3 || reason.length > 500) errors.reason = 'Enter a reason between 3 and 500 characters.';
+  }
+
+  if (status === 'notConnected' && !reason) {
+    errors.reason = 'Select a reason.';
+  }
+
+  if (remark && remark.length > 500) {
+    errors.remark = 'Remark must be 500 characters or fewer.';
+  }
+
+  if (String(form.address ?? '').trim().length > 500) {
+    errors.address = 'Address must be 500 characters or fewer.';
+  }
+
+  return errors;
 };
 
 const buildPayload = (
@@ -611,6 +646,8 @@ const LeadStatusUpdateModal = ({
     setForm,
   ] = useState(INITIAL_FORM);
 
+  const [fieldErrors, setFieldErrors] = useState({});
+
   const [
     internalUpdating,
     setInternalUpdating,
@@ -620,31 +657,12 @@ const LeadStatusUpdateModal = ({
     externalUpdating ||
     internalUpdating;
 
-  const selectedOption =
-    useMemo(
-      () =>
-        STATUS_OPTIONS.find(
-          (option) =>
-            option.value ===
-            selectedStatus
-        ) ||
-        STATUS_OPTIONS[0],
-      [selectedStatus]
-    );
+  const selectedOption = STATUS_OPTIONS.find(
+    (option) => option.value === selectedStatus
+  ) || STATUS_OPTIONS[0];
+  const name = String(form.customerName ?? '').trim();
 
-  const name = useMemo(
-    () =>
-      getLeadValue(
-        lead,
-        LEAD_FIELD_MAP.customerName
-      ),
-    [lead]
-  );
-
-  const dynamicFields =
-    STATUS_FIELDS[
-      selectedStatus
-    ] || [];
+  const dynamicFields = STATUS_FIELDS[selectedStatus] || [];
 
   useEffect(() => {
     if (
@@ -682,6 +700,7 @@ const LeadStatusUpdateModal = ({
       product:
         getCampaignName(lead),
     });
+    setFieldErrors({});
   }, [
     lead,
     isOpen,
@@ -743,6 +762,12 @@ const LeadStatusUpdateModal = ({
         [field]: value,
       })
     );
+    setFieldErrors((previous) => {
+      if (!previous[field]) return previous
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   };
 
   const handleStatusChange = (
@@ -751,6 +776,7 @@ const LeadStatusUpdateModal = ({
     setSelectedStatus(
       status
     );
+    setFieldErrors({});
 
     setForm(
       (previous) => ({
@@ -779,16 +805,14 @@ const LeadStatusUpdateModal = ({
   };
   const handleSubmit =
     async () => {
-      const validationError =
-        validateForm(
-          selectedStatus,
-          form
-        );
+      if (isUpdating) return;
 
-      if (validationError) {
-        toast.error(
-          validationError
-        );
+      const validationErrors = validateForm(selectedStatus, form);
+      setFieldErrors(validationErrors);
+      const firstValidationError = Object.values(validationErrors)[0];
+
+      if (firstValidationError) {
+        toast.error(firstValidationError);
         return;
       }
 
@@ -837,6 +861,11 @@ const LeadStatusUpdateModal = ({
           /\/$/,
           ''
         );
+
+      if (!baseUrl) {
+        toast.error('API URL is not configured.');
+        return;
+      }
 
       const payload =
         buildPayload(
@@ -916,7 +945,11 @@ const LeadStatusUpdateModal = ({
       }}
     >
     
-      <div className=" relative flex h-[calc(100vh-24px)] max-h-[900px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 sm:h-[calc(100vh-40px)] sm:rounded-3xl"
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lead-status-modal-title"
+        className="relative flex h-[calc(100vh-24px)] max-h-[900px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 sm:h-[calc(100vh-40px)] sm:rounded-3xl"
         onMouseDown={(event) =>
           event.stopPropagation()
         }
@@ -928,7 +961,7 @@ const LeadStatusUpdateModal = ({
             </div>
 
             <div className="min-w-0">
-              <h2 className="truncate text-base font-bold text-gray-800 sm:text-lg">
+              <h2 id="lead-status-modal-title" className="truncate text-base font-bold text-gray-800 sm:text-lg">
                 {name || 'Lead'}
               </h2>
 
@@ -979,6 +1012,7 @@ const LeadStatusUpdateModal = ({
                         disabled={
                           isUpdating
                         }
+                        aria-pressed={selected}
                         onClick={() =>
                           handleStatusChange(
                             option.value
@@ -1031,6 +1065,11 @@ const LeadStatusUpdateModal = ({
                   }
                 )}
               </div>
+              {fieldErrors.status && (
+                <p role="alert" className="mt-2 text-sm font-medium text-rose-600">
+                  {fieldErrors.status}
+                </p>
+              )}
             </div>
 
             <div className="mt-6 rounded-2xl border border-gray-100 bg-gray-50/70 p-4 sm:p-5">
@@ -1067,6 +1106,19 @@ const LeadStatusUpdateModal = ({
                 </div>
               </div>
 
+              <div className="mb-5">
+                <FormField
+                  label="Customer Name"
+                  value={form.customerName}
+                  onChange={(value) => updateField('customerName', value)}
+                  required
+                  placeholder="Enter customer name"
+                  maxLength={100}
+                  error={fieldErrors.customerName}
+                  disabled={isUpdating}
+                />
+              </div>
+
               {dynamicFields.length >
                 0 && (
                 <div>
@@ -1087,6 +1139,7 @@ const LeadStatusUpdateModal = ({
                       dynamicFields
                     }
                     form={form}
+                    errors={fieldErrors}
                     onChange={
                       updateField
                     }
@@ -1097,21 +1150,9 @@ const LeadStatusUpdateModal = ({
                 </div>
               )}
 
-              {selectedStatus ===
-                'hold' && (
-                <div className="mt-4">
-
-                  <ReadOnlyField
-                    label="Customer"
-                    value={name}
-                  />
-
-                </div>
-              )}
-
               <div className="mt-5 border-t border-gray-200 pt-5">
                 <FormTextarea
-                  label="Remark"
+                  label="Remark (optional)"
                   value={
                     form.remark
                   }
@@ -1123,8 +1164,9 @@ const LeadStatusUpdateModal = ({
                       value
                     )
                   }
-                  required
                   placeholder="Enter remark..."
+                  maxLength={500}
+                  error={fieldErrors.remark}
                   disabled={
                     isUpdating
                   }
@@ -1195,96 +1237,60 @@ const LeadStatusUpdateModal = ({
 const DynamicFields = ({
   fields,
   form,
+  errors,
   onChange,
   disabled,
 }) => {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {fields.map((field) => {
+        const commonProps = {
+          label: field.label,
+          value: form[field.name],
+          onChange: (value) => onChange(field.name, value),
+          required: field.required,
+          error: errors[field.name],
+          placeholder: field.placeholder,
+          readOnly: field.readOnly,
+          disabled,
+        };
 
-      {fields.map(
-        (field) => {
-          const commonProps = {
-            key: field.name,
-            label:
-              field.label,
-            value:
-              form[
-                field.name
-              ],
-            onChange: (
-              value
-            ) =>
-              onChange(
-                field.name,
-                value
-              ),
-            required:
-              field.required,
-            placeholder:
-              field.placeholder,
-            readOnly:
-              field.readOnly,
-            disabled,
-          };
-
-          if (
-            field.type ===
-            'select'
-          ) {
-            return (
-              <FormSelect
-                {...commonProps}
-                options={
-                  field.options ||
-                  []
-                }
-              />
-            );
-          }
-
-          if (
-            field.type ===
-            'textarea'
-          ) {
-            return (
-              <div
-                key={
-                  field.name
-                }
-                className={
-                  field.fullWidth
-                    ? 'md:col-span-2'
-                    : ''
-                }
-              >
-                <FormTextarea
-                  {...commonProps}
-                  rows={
-                    field.rows ||
-                    3
-                  }
-                />
-              </div>
-            );
-          }
-
+        if (field.type === 'select') {
           return (
-            <FormField
+            <FormSelect
+              key={field.name}
               {...commonProps}
-              type={
-                field.type ||
-                'text'
-              }
-              min={
-                field.minToday
-                  ? getToday()
-                  : undefined
-              }
+              options={field.options || []}
             />
           );
         }
-      )}
 
+        if (field.type === 'textarea') {
+          return (
+            <div
+              key={field.name}
+              className={field.fullWidth ? 'md:col-span-2' : ''}
+            >
+              <FormTextarea
+                {...commonProps}
+                rows={field.rows || 3}
+                maxLength={field.maxLength}
+              />
+            </div>
+          );
+        }
+
+        return (
+          <FormField
+            key={field.name}
+            {...commonProps}
+            type={field.type || 'text'}
+            min={field.minToday ? getToday() : field.min}
+            maxLength={field.maxLength}
+            inputMode={field.inputMode || (field.type === 'tel' ? 'tel' : undefined)}
+          />
+        );
+      })}
     </div>
   );
 };
@@ -1298,6 +1304,7 @@ const FormSelect = ({
     'Select an option',
   disabled = false,
   options = [],
+  error,
 }) => {
   return (
     <div>
@@ -1327,7 +1334,13 @@ const FormSelect = ({
         disabled={
           disabled
         }
-        className=" h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400">
+        required={required}
+        aria-invalid={Boolean(error)}
+        className={`h-10 w-full rounded-xl border bg-white px-3 text-sm text-gray-700 outline-none transition focus:ring-2 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 ${
+          error
+            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+            : 'border-gray-200 focus:border-indigo-400 focus:ring-indigo-100'
+        }`}>
         <option value="">
           {
             placeholder
@@ -1355,6 +1368,7 @@ const FormSelect = ({
 
       </select>
 
+      {error && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{error}</p>}
     </div>
   );
 };
@@ -1411,6 +1425,9 @@ const FormField = ({
   readOnly = false,
   type = 'text',
   min,
+  maxLength,
+  inputMode,
+  error,
 }) => {
   return (
     <div>
@@ -1427,6 +1444,12 @@ const FormField = ({
 
       <input
         type={type}
+        min={min}
+        maxLength={type === 'number' ? undefined : maxLength}
+        step={type === 'number' ? '0.01' : undefined}
+        inputMode={inputMode}
+        required={required}
+        aria-invalid={Boolean(error)}
         value={
           value ?? ''
         }
@@ -1441,16 +1464,20 @@ const FormField = ({
         placeholder={
           placeholder
         }
-        min={min}
         disabled={
           disabled
         }
         readOnly={
           readOnly
         }
-        className=" input-field h-10 w-full !rounded-xl !bg-white !px-3 !py-2 text-sm !text-gray-700 placeholder:!text-gray-300 read-only:!cursor-default read-only:!bg-gray-100 focus:!border-indigo-400 focus:!ring-2 focus:!ring-indigo-100 disabled:!cursor-not-allowed disabled:!bg-gray-100 disabled:!text-gray-400"
+        className={`input-field h-10 w-full !rounded-xl !bg-white !px-3 !py-2 text-sm !text-gray-700 placeholder:!text-gray-300 read-only:!cursor-default read-only:!bg-gray-100 disabled:!cursor-not-allowed disabled:!bg-gray-100 disabled:!text-gray-400 ${
+          error
+            ? '!border-rose-400 focus:!border-rose-500 focus:!ring-rose-100'
+            : 'focus:!border-indigo-400 focus:!ring-indigo-100'
+        }`}
       />
 
+      {error && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{error}</p>}
     </div>
   );
 };
@@ -1464,6 +1491,8 @@ const FormTextarea = ({
   disabled = false,
   readOnly = false,
   rows = 3,
+  maxLength,
+  error,
 }) => {
   return (
     <div>
@@ -1494,13 +1523,16 @@ const FormTextarea = ({
           placeholder
         }
         rows={rows}
+        maxLength={maxLength}
+        aria-invalid={Boolean(error)}
+        required={required}
         disabled={
           disabled
         }
         readOnly={
           readOnly
         }
-        className="
+        className={`
           input-field
           w-full
           resize-none
@@ -1513,35 +1545,19 @@ const FormTextarea = ({
           placeholder:!text-gray-300
           read-only:!cursor-default
           read-only:!bg-gray-100
-          focus:!border-indigo-400
-          focus:!ring-2
-          focus:!ring-indigo-100
           disabled:!cursor-not-allowed
           disabled:!bg-gray-100
           disabled:!text-gray-400
-        "
+          ${
+            error
+              ? '!border-rose-400 focus:!border-rose-500 focus:!ring-rose-100'
+              : 'focus:!border-indigo-400 focus:!ring-2 focus:!ring-indigo-100'
+          }
+        `}
       />
 
+      {error && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{error}</p>}
     </div>
   );
 };
-const ReadOnlyField = ({
-  label,
-  value,
-}) => {
-  return (
-    <div>
-
-      <label className="mb-1.5 block text-xs font-bold text-gray-500">
-        {label}
-      </label>
-
-      <div className="flex h-10 items-center overflow-hidden rounded-xl border border-gray-200 bg-gray-100 px-3 text-sm text-gray-500">
-        {value || 'Not provided'}
-      </div>
-
-    </div>
-  );
-};
-
 export default LeadStatusUpdateModal;

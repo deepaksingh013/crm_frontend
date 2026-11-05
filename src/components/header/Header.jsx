@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {Search, ChevronDown, Menu} from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import {Search, ChevronDown, Menu, X} from 'lucide-react'
 import axios from 'axios'
 import Cookies from 'js-cookie'
 
@@ -12,6 +12,7 @@ const Header = ({
   toggleSidebar,
 }) => {
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -30,6 +31,27 @@ const Header = ({
     setSearchError('')
     navigate(`/lead-search?number=${encodeURIComponent(number)}`)
   }
+
+  const clearLeadSearch = () => {
+    setSearchQuery('')
+    setSearchError('')
+
+    if (location.pathname === '/lead-search') {
+      navigate('/lead-search', { replace: true })
+    }
+  }
+
+  useEffect(() => {
+    const number = searchQuery.replace(/\D/g, '')
+
+    if (number.length < 7 || number.length > 15) return undefined
+
+    const timeoutId = setTimeout(() => {
+      navigate(`/lead-search?number=${encodeURIComponent(number)}`, { replace: true })
+    }, 500)
+
+    return () => clearTimeout(timeoutId)
+  }, [navigate, searchQuery])
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -113,11 +135,6 @@ const Header = ({
           {/* Search */}
           <div className="relative w-full max-w-[32.5rem]">
             <div role="search" className="header-search flex h-10 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 transition focus-within:border-blue-300 focus-within:bg-white sm:px-4">
-              <Search
-                size={18}
-                className="shrink-0 text-slate-400"
-              />
-
               <input
                 className="w-full appearance-none border-0 bg-transparent text-sm text-slate-700 outline-none ring-0 placeholder:text-slate-400 focus:border-0 focus:outline-none focus:ring-0"
                 type="tel"
@@ -139,6 +156,17 @@ const Header = ({
                 placeholder="Search leads by mobile number..."
               />
 
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={clearLeadSearch}
+                  aria-label="Clear search"
+                  title="Clear search"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-200 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <X size={17} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleLeadSearch}
@@ -158,18 +186,6 @@ const Header = ({
 
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {/* Notifications */}
-          {/* <button
-            type="button"
-            aria-label="Notifications"
-            className="relative grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
-          >
-            <Bell size={18} />
-
-            <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full border-2 border-white bg-red-500 px-1 text-[8px] font-bold text-white">
-              3
-            </span>
-          </button> */}
 
           {/* Divider */}
           <div className="hidden h-8 w-px bg-slate-200 sm:block" />
@@ -235,18 +251,6 @@ const Header = ({
                       {userRole}
                     </div>
                   </div>
-
-                  {/* <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-red-500 transition hover:bg-red-50"
-                  >
-                    <span className="grid h-8 w-8 place-items-center rounded-lg bg-red-50">
-                      <LogOut size={16} />
-                    </span>
-
-                    Logout
-                  </button> */}
                 </div>
               </div>
             )}

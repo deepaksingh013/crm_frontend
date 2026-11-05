@@ -27,6 +27,34 @@ const formatDateTime = (value) => {
   });
 };
 
+const getLeadRemark = (lead) => {
+  const value = [
+    lead?.reason,
+    lead?.remark,
+    lead?.remarks,
+    lead?.comment,
+    lead?.comments,
+    lead?.statusRemark,
+  ].find((item) => item !== undefined && item !== null && item !== '');
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (
+        typeof item === 'object'
+          ? item?.remark || item?.comment || item?.message || item?.text
+          : item
+      ))
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  if (value && typeof value === 'object') {
+    return value.remark || value.comment || value.message || value.text || '';
+  }
+
+  return value == null ? '' : String(value);
+};
+
 const getLeadActivityTimestamp = (lead) => {
   const activityValue = [
     'activityAt',
@@ -95,6 +123,22 @@ const getApiStatusParam = (status) => {
   return statusMap[normalized] || 'Pending';
 };
 
+const getLeadValue = (lead, keys, fallback = 'N/A') => {
+  for (const key of keys) {
+    if (lead?.[key] !== undefined && lead?.[key] !== null && lead?.[key] !== '') {
+      return lead[key];
+    }
+  }
+
+  return fallback;
+};
+
+const getCount = (...values) => {
+  const value = values.find((item) => item !== undefined && item !== null && item !== '');
+  const count = Number(value);
+  return Number.isFinite(count) && count >= 0 ? count : 0;
+};
+
 const SalesManagment = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -104,6 +148,8 @@ const SalesManagment = () => {
   );
 
   const { campaignId, status, showCampaignPicker } = target;
+  const normalizedStatus = normalizeSalesStatus(status);
+  const showRemarks = normalizedStatus === 'connected';
 
   const [campaigns, setCampaigns] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -112,32 +158,20 @@ const SalesManagment = () => {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [campaignLoading, setCampaignLoading] = useState(true);
+  const [campaignError, setCampaignError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
 
-  const getLeadValue = useCallback(
-    (lead, keys, fallback = 'N/A') => {
-      for (const key of keys) {
-        if (
-          lead?.[key] !== undefined &&
-          lead?.[key] !== null &&
-          lead?.[key] !== ''
-        ) {
-          return lead[key];
-        }
-      }
-
-      return fallback;
-    },
-    []
-  );
-
   const fetchCampaigns = useCallback(async () => {
+    setCampaignLoading(true);
+    setCampaignError('');
+
     const token = Cookies.get('token');
 
     if (!token) {
-      setError('Authentication token not found. Please log in again.');
-      setLoading(false);
+      setCampaignError('Authentication token not found. Please log in again.');
+      setCampaignLoading(false);
       return;
     }
 
@@ -154,6 +188,45 @@ const SalesManagment = () => {
       setCampaigns(
         campaignList.map((item) => {
           const statusCount = item.statusCount || item.statusCounts || {};
+          const pending = getCount(
+            item.pending,
+            item.pendingLeads,
+            item.pending_leads,
+            statusCount.pending,
+            statusCount.new,
+            statusCount.newLeads
+          );
+          const complete = getCount(
+            item.complete,
+            item.completed,
+            item.completeLeads,
+            item.completedLeads,
+            item.complete_leads,
+            statusCount.complete,
+            statusCount.completed
+          );
+          const rejected = getCount(
+            item.rejected,
+            item.rejectedLeads,
+            item.rejected_leads,
+            statusCount.rejected,
+            statusCount.reject
+          );
+          const holding = getCount(
+            item.holding,
+            item.holdingLeads,
+            item.holding_leads,
+            statusCount.holding,
+            statusCount.hold
+          );
+          const notConnected = getCount(
+            item.notConnected,
+            item.not_connected,
+            item.notConnectedLeads,
+            item.not_connected_leads,
+            statusCount.notConnected,
+            statusCount.not_connected
+          );
 
           return {
             id: item._id ?? item.id ?? item.campaignId ?? item.campaign_id,
@@ -163,54 +236,18 @@ const SalesManagment = () => {
               item.campaignName ??
               item.campaign_name ??
               'Unnamed Campaign',
-            pending:
-              item.pending ??
-              item.pendingLeads ??
-              item.pending_leads ??
-              statusCount.pending ??
-              statusCount.new ??
-              statusCount.newLeads ??
-              0,
-            complete:
-              item.complete ??
-              item.completed ??
-              item.completeLeads ??
-              item.completedLeads ??
-              item.complete_leads ??
-              statusCount.complete ??
-              statusCount.completed ??
-              0,
-            rejected:
-              item.rejected ??
-              item.rejectedLeads ??
-              item.rejected_leads ??
-              statusCount.rejected ??
-              statusCount.reject ??
-              0,
-            holding:
-              item.holding ??
-              item.holdingLeads ??
-              item.holding_leads ??
-              statusCount.holding ??
-              statusCount.hold ??
-              0,
-            notConnected:
-              item.notConnected ??
-              item.not_connected ??
-              item.notConnectedLeads ??
-              item.not_connected_leads ??
-              statusCount.notConnected ??
-              statusCount.not_connected ??
-              0,
-            totalLeads:
-              item.totalLeads ??
-              item.total_leads ??
-              item.total ??
-              item.totalLead ??
-              Object.values(statusCount).reduce(
-                (sum, count) => sum + Number(count || 0),
-                0
-              ),
+            pending,
+            complete,
+            rejected,
+            holding,
+            notConnected,
+            totalLeads: getCount(
+              item.totalLeads,
+              item.total_leads,
+              item.total,
+              item.totalLead,
+              pending + complete + rejected + holding + notConnected
+            ),
           };
         })
       );
@@ -221,12 +258,14 @@ const SalesManagment = () => {
         err.message ||
         'Failed to load campaigns.';
 
-      setError(message);
+      setCampaignError(message);
       setCampaigns([]);
+    } finally {
+      setCampaignLoading(false);
     }
   }, []);
 
-  const fetchLeads = useCallback(async () => {
+  const fetchLeads = useCallback(async (signal) => {
     if (!campaignId) return;
 
     setLoading(true);
@@ -247,6 +286,7 @@ const SalesManagment = () => {
 
       const response = await axios.get(`${API_URL}/campaigns/${campaignId}/leads/my`, {
         params,
+        signal,
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -271,7 +311,7 @@ const SalesManagment = () => {
         responseLeads = responseData.result;
       }
 
-      const responseTotal = Number(
+      const reportedTotal = Number(
         responseData?.total ??
         responseData?.data?.total ??
         responseData?.totalCount ??
@@ -294,19 +334,26 @@ const SalesManagment = () => {
         ? responseLeads
         : responseLeads.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
       const sortedLeads = sortLeadsByLatestActivity(visibleLeads);
-      const safeTotal = hasPaginationMetadata ? responseTotal : responseLeads.length;
-      const responsePages = Number(
+      const safeTotal = hasPaginationMetadata && Number.isFinite(reportedTotal)
+        ? Math.max(reportedTotal, 0)
+        : responseLeads.length;
+      const reportedPages = Number(
         responseData?.totalPages ??
         responseData?.data?.totalPages ??
         pagination.totalPages ??
         pagination.pages ??
         Math.max(Math.ceil(safeTotal / PAGE_SIZE), 1)
       );
+      const safePages = Number.isFinite(reportedPages)
+        ? Math.max(reportedPages, 1)
+        : Math.max(Math.ceil(safeTotal / PAGE_SIZE), 1);
 
       setLeads(sortedLeads);
       setTotalLeads(safeTotal);
-      setTotalPages(Math.max(responsePages, 1));
+      setTotalPages(safePages);
     } catch (err) {
+      if (signal?.aborted) return;
+
       const message =
         err.response?.data?.message ||
         err.response?.data?.error ||
@@ -318,16 +365,19 @@ const SalesManagment = () => {
       setTotalLeads(0);
       setTotalPages(1);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [campaignId, page, status]);
 
   useEffect(() => {
-    if (showCampaignPicker) {
-      setLoading(true);
-      setError('');
-      setLeads([]);
+    if (showCampaignPicker || campaignId) {
       fetchCampaigns();
+    }
+  }, [campaignId, fetchCampaigns, showCampaignPicker]);
+
+  useEffect(() => {
+    if (showCampaignPicker) {
+      setLeads([]);
       return;
     }
 
@@ -339,9 +389,11 @@ const SalesManagment = () => {
       return;
     }
 
-    fetchCampaigns();
-    fetchLeads();
-  }, [campaignId, fetchCampaigns, fetchLeads, showCampaignPicker]);
+    const controller = new AbortController();
+    fetchLeads(controller.signal);
+
+    return () => controller.abort();
+  }, [campaignId, fetchLeads, showCampaignPicker]);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -355,11 +407,10 @@ const SalesManagment = () => {
     }
 
     return (
-      campaigns.find(
-        (campaign) =>
-          String(campaign.id) === String(campaignId) ||
-          String(campaign.id) === decodeURIComponent(campaignId)
-      ) || null
+      campaigns.find((campaign) => (
+        String(campaign.id) === String(campaignId) ||
+        encodeURIComponent(String(campaign.id)) === String(campaignId)
+      )) || null
     );
   }, [campaignId, campaigns]);
 
@@ -408,19 +459,19 @@ const SalesManagment = () => {
             </p>
           </div>
 
-          {!loading && error && (
+          {!campaignLoading && campaignError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-base font-semibold text-red-700">
                     Unable to load campaigns
                   </h2>
-                  <p className="mt-1 text-sm leading-6 text-red-600">{error}</p>
+                  <p className="mt-1 text-sm leading-6 text-red-600">{campaignError}</p>
                 </div>
                 <button
                   type="button"
                   onClick={fetchCampaigns}
-                  disabled={loading}
+                  disabled={campaignLoading}
                   className="shrink-0 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Try Again
@@ -429,20 +480,27 @@ const SalesManagment = () => {
             </div>
           )}
 
-          {!loading && !error && campaigns.length === 0 && (
+          {campaignLoading && (
+            <div role="status" className="rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500">
+              Loading campaigns...
+            </div>
+          )}
+
+          {!campaignLoading && !campaignError && campaigns.length === 0 && (
             <div className="rounded-xl border border-gray-200 bg-white px-5 py-8 text-center shadow-sm">
               <h2 className="mt-4 text-base font-semibold text-gray-700">No campaigns found</h2>
               <p className="mt-1 text-sm text-gray-400">There are no campaigns available right now.</p>
             </div>
           )}
 
-          {campaigns.length > 0 && (
+          {!campaignLoading && !campaignError && campaigns.length > 0 && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {campaigns.map((campaign) => (
-                <div
+                <button
                   key={campaign.id}
+                  type="button"
                   onClick={() => openCampaign(campaign)}
-                  className="group relative cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md"
+                  className="group relative w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2"
                 >
                   <div className="absolute left-0 right-0 top-0 h-[3px] bg-gradient-to-r from-teal-700 to-purple-600" />
                   <div className="p-3.5">
@@ -470,7 +528,7 @@ const SalesManagment = () => {
                       Click to view sales management
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -500,6 +558,15 @@ const SalesManagment = () => {
             Change Campaign
           </button>
         </div>
+
+        {campaignError && (
+          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Campaign details could not be refreshed: {campaignError}
+            <button type="button" onClick={fetchCampaigns} className="ml-2 font-semibold underline">
+              Retry
+            </button>
+          </div>
+        )}
 
         <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
           <div className="mb-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -554,11 +621,12 @@ const SalesManagment = () => {
                       <th>Phone</th>
                       <th>Pincode</th>
                       <th>Status</th>
+                      {showRemarks && <th>Remark</th>}
                       <th className="text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <TableSkeleton columns={6} />
+                    <TableSkeleton columns={showRemarks ? 7 : 6} />
                   </tbody>
                 </table>
               </div>
@@ -586,6 +654,7 @@ const SalesManagment = () => {
                       <th>Phone</th>
                       <th>Pincode</th>
                       <th>Status</th>
+                      {showRemarks && <th>Remark</th>}
                       <th className="text-right">Action</th>
                     </tr>
                   </thead>  
@@ -597,6 +666,7 @@ const SalesManagment = () => {
                       const leadName = getLeadValue(lead, ['name', 'fullName', 'customerName', 'leadName']);
                       const leadPhone = getLeadValue(lead, ['phone', 'mobile', 'phoneNumber', 'contact']);
                       const leadPincode = getLeadValue(lead, ['pincode', 'pinCode', 'postalCode', 'zipCode']);
+                      const leadRemark = getLeadRemark(lead);
                       const leadId = lead._id || lead.id || index;
 
                       return (
@@ -622,6 +692,16 @@ const SalesManagment = () => {
                               {getStatusLabel(leadStatus)}
                             </span>
                           </td>
+                          {showRemarks && (
+                            <td data-label="Remark" className="max-w-[18rem] text-gray-600">
+                              <span
+                                title={leadRemark || 'No remark provided'}
+                                className="block truncate"
+                              >
+                                {leadRemark || '—'}
+                              </span>
+                            </td>
+                          )}
                           <td data-label="Action" className="whitespace-nowrap text-right">
                             <button
                               type="button"
@@ -675,7 +755,7 @@ const SalesManagment = () => {
         isOpen={isModalOpen}
         lead={selectedLead}
         onClose={closeStatusModal}
-        onUpdateSuccess={fetchLeads}
+        onUpdateSuccess={() => fetchLeads()}
         campaignId={campaignId}
       />
     </main>
