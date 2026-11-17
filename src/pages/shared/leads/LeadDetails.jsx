@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { Search, ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Upload, Loader2, UserRound, UserPlus, RotateCcw, ArrowRightLeft, X } from 'lucide-react'
+import { Search, ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, Upload, Loader2, UserRound, UserPlus, RotateCcw, ArrowRightLeft, X, Download, Filter, Layers, ListChecks } from 'lucide-react'
 import ImportCampaignModal from './ImportCampaignModal'
 import AssignModal from './AssignModal'
 import LeadStatusUpdateModal from '../../telecaller/sales-management/LeadStatusUpdateModal'
@@ -292,6 +292,11 @@ const LeadDetails = () => {
   const [campaignOptions, setCampaignOptions] = useState([])
   const [campaignsLoading, setCampaignsLoading] = useState(false)
   const [isTransferring, setIsTransferring] = useState(false)
+
+  // Export to Excel
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false)
+  const [exportingScope, setExportingScope] = useState('')
+  const exportMenuRef = useRef(null)
 
   const transferMode = selectedLeadIds.length > 0 ? 'selected' : 'count'
 
@@ -684,6 +689,96 @@ const LeadDetails = () => {
   }
 
 
+  // Close the export menu on outside click / Escape
+  useEffect(() => {
+    if (!isExportMenuOpen) return undefined
+
+    const close = (event) => {
+      const shouldClose = event.type === 'keydown'
+        ? event.key === 'Escape'
+        : !exportMenuRef.current?.contains(event.target)
+
+      if (shouldClose) setIsExportMenuOpen(false)
+    }
+
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [isExportMenuOpen])
+
+  // Downloads the .xlsx the backend builds:
+  // filtered = the table as loaded, all = every lead, selected = checked rows
+  const handleExportLeads = async (scope) => {
+    const token = Cookies.get('token')
+
+    if (!token) {
+      toast.error('Authorization token not found. Please log in again.')
+      return
+    }
+
+    const body = { scope }
+    if (scope === 'filtered') Object.assign(body, loadedFiltersRef.current)
+    if (scope === 'selected') body.leadIds = selectedLeadIds
+
+    setIsExportMenuOpen(false)
+    setExportingScope(scope)
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/campaigns/${campaignId}/leads/export`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      })
+
+      if (!response.ok) {
+        let message = `Failed to export leads (${response.status})`
+
+        try {
+          const errorData = await response.json()
+          message = errorData?.message || message
+        } catch {
+          // not JSON - keep the status message
+        }
+
+        throw new Error(message)
+      }
+
+      const blob = await response.blob()
+      const disposition = response.headers.get('Content-Disposition') || ''
+      const nameMatch =
+        /filename\*=UTF-8''([^;]+)/i.exec(disposition) ||
+        /filename="?([^";]+)"?/i.exec(disposition)
+      const fileName = nameMatch ? decodeURIComponent(nameMatch[1]) : `leads-${scope}.xlsx`
+
+      const downloadUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = downloadUrl
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+
+      const exportedCount = Number(response.headers.get('X-Total-Count')) || 0
+      toast.success(
+        exportedCount
+          ? `${exportedCount} ${exportedCount === 1 ? 'lead' : 'leads'} exported to Excel.`
+          : 'Leads exported to Excel.'
+      )
+    } catch (exportError) {
+      toast.error(exportError.message || 'Failed to export leads.')
+    } finally {
+      setExportingScope('')
+    }
+  }
+
   const resetToFirstPage = () => {
     setPage(1)
     setSelectedLeadIds([])
@@ -1051,6 +1146,41 @@ const LeadDetails = () => {
         totalLeads
       )} of ${totalLeads}`
   const paginationItems = getPaginationItems(page, totalPages)
+
+  const currentTabLabel =
+    STATUS_TABS.find((tab) => tab.value === statusFilter)?.label || 'Current'
+  const hasExtraFilters = Boolean(selectedTcId || filterQuery.trim() || fromDate || toDate)
+  const allStatusTotal = Object.values(statusCounts)
+    .reduce((sum, value) => sum + (Number(value) || 0), 0)
+
+  const exportOptions = [
+    {
+      scope: 'filtered',
+      icon: Filter,
+      label: `${currentTabLabel} leads`,
+      hint: `${totalLeads} ${totalLeads === 1 ? 'lead' : 'leads'} · this tab${hasExtraFilters ? ' with your filters' : ''}`,
+      disabled: loading || totalLeads === 0,
+    },
+    {
+      scope: 'selected',
+      icon: ListChecks,
+      label: 'Selected leads',
+      hint: selectedLeadCount > 0
+        ? `${selectedLeadCount} ticked ${selectedLeadCount === 1 ? 'row' : 'rows'}`
+        : 'Tick rows in the table first',
+      disabled: selectedLeadCount === 0,
+    },
+    {
+      scope: 'all',
+      icon: Layers,
+      label: 'Export all',
+      hint: hasExtraFilters
+        ? 'Every lead, all statuses, no filters'
+        : `${allStatusTotal} ${allStatusTotal === 1 ? 'lead' : 'leads'} · all statuses`,
+      disabled: false,
+    },
+  ]
+
   return (
     <div className="flex min-w-0 flex-col gap-3 md:max-h-[calc(100vh-6.875rem)]">
       {/* PAGE HEADER */}
@@ -1062,6 +1192,63 @@ const LeadDetails = () => {
         </h1>
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+
+          {/* EXPORT TO EXCEL */}
+          <div ref={exportMenuRef} className="relative min-w-0 flex-1 sm:flex-none">
+            <button
+              type="button"
+              onClick={() => setIsExportMenuOpen((open) => !open)}
+              disabled={Boolean(exportingScope)}
+              aria-haspopup="menu"
+              aria-expanded={isExportMenuOpen}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--text)] shadow-sm transition hover:border-[var(--primary)] hover:bg-[var(--surface-alt)] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {exportingScope ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Download size={15} />
+              )}
+              {exportingScope ? 'Exporting...' : 'Export'}
+              <ChevronDown
+                size={14}
+                className={`text-[var(--muted)] transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {isExportMenuOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg sm:left-auto sm:right-0"
+              >
+                <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                  Export to Excel
+                </p>
+
+                {exportOptions.map(({ scope, icon: Icon, label, hint, disabled }) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() => handleExportLeads(scope)}
+                    className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[var(--surface-alt)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  >
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
+                      <Icon size={15} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-[var(--text)]">
+                        {label}
+                      </span>
+                      <span className="block text-xs text-[var(--muted)]">
+                        {hint}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {isAdmin && (
             <button type="button" onClick={() => setIsImportModalOpen(true)}

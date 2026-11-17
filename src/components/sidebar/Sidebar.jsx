@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation, } from 'react-router-dom'
-import { Users2, ListCheck, Podium, X, ChevronLeft, ChevronRight, CheckCircle2, LogOut, CircleUser, Network, } from 'lucide-react'
+import { Users2, ListCheck, Podium, X, ChevronLeft, ChevronRight, CheckCircle2, LogOut, CircleUser, Network, LayoutDashboard, TrendingUp, AlarmClock, CopyCheck, } from 'lucide-react'
 import axios from 'axios'
 import Cookies from 'js-cookie'
 import ConfirmationModal from './ConfirmationModal'
@@ -16,16 +16,39 @@ const REPORTS_ITEM = {
   permission: 'reports',
 }
 
-// Dashboard is hidden for now (static page).
-// After login admin / manager / TL land on the first item here.
+// Role-scoped report pages (dashboard / performance / overdue / duplicates)
+const DASHBOARD_ITEM = {
+  label: 'Dashboard',
+  path: '/dashboard',
+  icon: LayoutDashboard,
+  permission: 'dashboard',
+}
+
+const PERFORMANCE_ITEM = {
+  label: 'Performance',
+  path: '/performance',
+  icon: TrendingUp,
+  permission: 'reports',
+}
+
+const OVERDUE_ITEM = {
+  label: 'Overdue Leads',
+  path: '/overdue',
+  icon: AlarmClock,
+  permission: 'leads',
+}
+
+const DUPLICATES_ITEM = {
+  label: 'Duplicate Leads',
+  path: '/duplicates',
+  icon: CopyCheck,
+  permission: 'leads',
+}
+
+// After login admin / manager / TL land on the Dashboard.
 // Telecallers use AGENT_MENU, so Reports never shows for them.
 const ADMIN_MENU = [
-  // {
-  //   label: 'Dashboard',
-  //   path: '/dashboard',
-  //   icon: Podium,
-  //   permission: 'dashboard',
-  // },
+  DASHBOARD_ITEM,
   {
     label: 'User Management',
     path: '/users',
@@ -57,9 +80,13 @@ const ADMIN_MENU = [
     permission: 'userApproval',
   },
   REPORTS_ITEM,
+  PERFORMANCE_ITEM,
+  OVERDUE_ITEM,
+  DUPLICATES_ITEM,
 ]
 
 const MANAGER_MENU = [
+  DASHBOARD_ITEM,
   {
     label: 'User Management',
     path: '/users',
@@ -85,8 +112,12 @@ const MANAGER_MENU = [
     permission: 'userApproval',
   },
   REPORTS_ITEM,
+  PERFORMANCE_ITEM,
+  OVERDUE_ITEM,
+  DUPLICATES_ITEM,
 ]
 const TL_MENU = [
+  DASHBOARD_ITEM,
 {
     label: 'User Management',
     path: '/users',
@@ -112,6 +143,9 @@ const TL_MENU = [
     permission: 'userApproval',
   },
   REPORTS_ITEM,
+  PERFORMANCE_ITEM,
+  OVERDUE_ITEM,
+  DUPLICATES_ITEM,
 ]
 
 const SALES_STATUS_MENU = [
@@ -126,7 +160,7 @@ const AGENT_MENU = [
   {
     label: 'Dashboard',
     path: '/tc/dashboard',
-    icon: Podium,
+    icon: LayoutDashboard,
     permission: 'dashboard',
   },
   {
@@ -135,6 +169,8 @@ const AGENT_MENU = [
     icon: ListCheck,
     permission: 'leads',
   },
+  PERFORMANCE_ITEM,
+  OVERDUE_ITEM,
 ]
 
 const ROLE_MENUS = {
@@ -315,21 +351,11 @@ const Sidebar = ({
           ${collapsed ? 'md:w-[5.125rem]' : 'md:w-[17rem]'}
         `}
       >
-        <div className="flex h-full flex-col px-3 py-4">
+        <div className="flex h-full flex-col px-3 py-3">
 
           {/* Header */}
-          <div
-            className={`flex shrink-0 items-center ${collapsed
-                ? 'justify-center'
-                : 'justify-between'
-              }`}
-          >
-            <div
-              className={`flex items-center ${collapsed
-                  ? 'justify-center'
-                  : 'gap-3'
-                }`}
-            >
+          <div className="flex shrink-0 items-center justify-center border-b border-slate-100 pb-3">
+            <div className="flex w-full items-center justify-center">
               {/* Logo */}
               {collapsed ? (
                 <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white shadow-lg shadow-blue-500/20">
@@ -340,14 +366,12 @@ const Sidebar = ({
                   />
                 </div>
               ) : (
-                <div className="mb-4 text-center">
-                  <div className=" mx-auto mb-1 ml-7 flex h-11 w-[5.5rem] items-center justify-center transition-transform duration-300 hover:scale-105">
-                    <img
-                      src="/final_logo.png"
-                      alt="Apna India logo"
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
+                <div className="flex h-12 w-[6rem] items-center justify-center transition-transform duration-300 hover:scale-105">
+                  <img
+                    src="/final_logo.png"
+                    alt="Apna India logo"
+                    className="h-full w-full object-contain"
+                  />
                 </div>
               )}
 
@@ -373,7 +397,7 @@ const Sidebar = ({
               className="
               absolute
               -right-3
-              top-[3rem]
+              top-[1.4rem]
               z-50
               hidden
               h-7
@@ -409,13 +433,8 @@ const Sidebar = ({
           </div>
 
             {/* Navigation */}
-            <nav className="mt-9 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
-
-              {!collapsed && (
-                <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  Menu
-                </div>
-              )}
+            <nav className="sidebar-scroll flex min-h-0 flex-1 flex-col overflow-y-auto py-3">
+              <div className="my-auto flex flex-col gap-1">
 
               {navItems.length === 0 && (
                 <div className="px-3 py-4 text-center text-xs text-slate-400">
@@ -465,7 +484,7 @@ const Sidebar = ({
                         hover:text-slate-800
                       `}
                       >
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-transparent text-slate-400 group-hover:text-blue-500">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-transparent text-slate-400 group-hover:text-blue-500">
                           <Icon
                             size={18}
                             strokeWidth={2}
@@ -562,8 +581,8 @@ const Sidebar = ({
                         <span
                           className={`
                           grid
-                          h-9
-                          w-9
+                          h-8
+                          w-8
                           shrink-0
                           place-items-center
                           rounded-lg
@@ -598,62 +617,11 @@ const Sidebar = ({
                   </NavLink>
                 )
               })}
+              </div>
             </nav>
 
-            {/* Bottom Section */}
-            <div className="mt-5 shrink-0 border-t border-slate-100 pt-4">
-
-              {/* User Info */}
-              <div
-                className={`
-                mb-2
-                flex
-                items-center
-                rounded-xl
-                bg-slate-50
-                ${collapsed
-                    ? 'justify-center p-2'
-                    : 'gap-3 px-3 py-3'
-                  }
-              `}
-              >
-                {/* Avatar */}
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white">
-                  {user?.name
-                    ? user.name
-                      .charAt(0)
-                      .toUpperCase()
-                    : user?.email
-                      ? user.email
-                        .charAt(0)
-                        .toUpperCase()
-                      : 'A'}
-                </div>
-
-                {/* User Details */}
-                {!collapsed && (
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-slate-700">
-                      {user?.name ||
-                        user?.email?.split(
-                          '@'
-                        )[0] ||
-                        'Admin'}
-                    </div>
-
-                    <div className="truncate text-[10px] text-slate-400">
-                      {user?.email ||
-                        'Admin account'}
-                    </div>
-
-                    {user?.role && (
-                      <div className="mt-0.5 text-[10px] font-medium capitalize text-blue-500">
-                        {user.role}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+            {/* Bottom Section: logout only */}
+            <div className="mt-2 shrink-0 border-t border-slate-100 pt-2">
 
               {/* Logout */}
               <button
@@ -671,14 +639,14 @@ const Sidebar = ({
                 flex
                 w-full
                 items-center
+                min-h-[2.5rem]
                 rounded-xl
-                py-3
                 text-[13px]
-                font-medium
-                text-slate-500
+                font-semibold
+                text-red-500
                 transition
                 hover:bg-red-50
-                hover:text-red-500
+                hover:text-red-600
 
                 ${collapsed
                     ? 'justify-center px-0'
@@ -686,12 +654,12 @@ const Sidebar = ({
                   }
               `}
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-50 text-slate-400 transition group-hover:bg-red-100 group-hover:text-red-500">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-500 transition group-hover:bg-red-100 group-hover:text-red-600">
                   <LogOut size={17} />
                 </span>
 
                 {!collapsed && (
-                  <span>Logout</span>
+                  <span className="text-base">Logout</span>
                 )}
               </button>
             </div>
