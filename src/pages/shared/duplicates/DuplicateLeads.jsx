@@ -19,6 +19,7 @@ import {
   StatCard,
   StatCardsSkeleton,
   StatusBadge,
+  statusLabel,
   formatDate,
   formatNumber,
   formatPercent,
@@ -344,7 +345,7 @@ const DuplicateNumbers = ({ isAdmin, actions, refreshKey }) => {
                                 <td className="text-xs text-[var(--muted)]">
                                   {Object.entries(group.byStatus || {})
                                     .filter(([, count]) => count > 0)
-                                    .map(([key, count]) => `${key === 'notConnected' ? 'Not conn.' : key[0].toUpperCase() + key.slice(1)} ${count}`)
+                                    .map(([key, count]) => `${statusLabel(key)} ${count}`)
                                     .join(' · ') || '—'}
                                 </td>
                                 <td className="whitespace-nowrap text-[var(--muted)]">{formatDate(group.lastImportedAt)}</td>

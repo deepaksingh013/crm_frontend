@@ -5,19 +5,13 @@ import axios from 'axios'
 import Cookies from 'js-cookie'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import AssignModal from '../leads/AssignModal'
+import { LEAD_STATUSES, statusBadgeClass, statusLabel } from '../../../components/reports/leadStatus'
 
 const API_URL = process.env.REACT_APP_API_URL
 const PAGE_SIZE = 10
 
-const tabs = [
-  { label: 'All', value: '' },
-  { label: 'New', value: 'New' },
-  { label: 'Pending', value: 'Pending' },
-  { label: 'Complete', value: 'Complete' },
-  { label: 'Reject', value: 'Reject' },
-  { label: 'Holding', value: 'Holding' },
-  { label: 'Not connected', value: 'Not Connected' },
-]
+// Same names as the sidebar / Leads page ("Reject" shows as Rejected)
+const tabs = [{ label: 'All', value: '' }, ...LEAD_STATUSES.map(({ label, value }) => ({ label, value }))]
 
 const formatDate = (value) => {
   if (!value) return 'N/A'
@@ -45,22 +39,7 @@ const formatDisplayValue = (value, fallback = 'N/A') => {
   return String(value.title || value.name || value.label || value.value || value.email || value._id || fallback)
 }
 
-const getStatusBadgeClass = (status) => {
-  const normalizedStatus = String(status).toLowerCase().replace(/[\s_-]+/g, '')
-
-  const statusClasses = {
-    new: 'bg-blue-50 text-blue-700',
-    pending: 'bg-amber-50 text-amber-700',
-    complete: 'bg-emerald-50 text-emerald-700',
-    completed: 'bg-emerald-50 text-emerald-700',
-    reject: 'bg-red-50 text-red-700',
-    rejected: 'bg-red-50 text-red-700',
-    holding: 'bg-orange-50 text-orange-700',
-    notconnected: 'bg-slate-100 text-slate-700',
-  }
-
-  return statusClasses[normalizedStatus] || 'bg-slate-100 text-slate-700'
-}
+const getStatusBadgeClass = (status) => statusBadgeClass(status)
 
 const TcDetails = () => {
   const { id: telecallerId } = useParams()
@@ -281,7 +260,7 @@ const TcDetails = () => {
                       <td className="text-[var(--muted)]">{formatDisplayValue(getLeadValue(lead, ['phone', 'mobile', 'phoneNumber']))}</td>
                       <td className="text-[var(--muted)]">{formatDisplayValue(getLeadValue(lead, ['email']))}</td>
                       <td className="text-[var(--muted)]">{formatDisplayValue(lead.campaign || lead.campaignName || getLeadValue(lead, ['campaign'], 'N/A'))}</td>
-                      <td><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClass(status)}`}>{status}</span></td>
+                      <td><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClass(status)}`}>{statusLabel(status)}</span></td>
                       <td className="text-[var(--muted)]">{formatDate(lead.createdAt || lead.createdDate)}</td>
                       <td className="whitespace-nowrap text-[var(--muted)]">{formatDateTime(lead.activityAt || lead.lastActivityAt || lead.assignedAt || lead.updatedAt || lead.createdAt || lead.createdDate)}</td>
                     </tr>

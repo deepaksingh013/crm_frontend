@@ -5,6 +5,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { AlertCircle, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, RefreshCw, Search } from 'lucide-react'
 import TableSkeleton from '../../../components/table/TableSkeleton'
 import { useAuth } from '../../../hooks/useAuth'
+import { STATUS } from '../../../components/reports/leadStatus'
 
 const API_URL = process.env.REACT_APP_API_URL
 
@@ -15,14 +16,11 @@ const ROLE_META = {
   tc: { label: 'Tele Caller', dot: 'bg-emerald-500' },
 }
 
-const STATUS_COLUMNS = [
-  { key: 'new', label: 'New' },
-  { key: 'pending', label: 'Pending' },
-  { key: 'complete', label: 'Completed' },
-  { key: 'notConnected', label: 'Not connected' },
-  { key: 'holding', label: 'Holding' },
-  { key: 'reject', label: 'Rejected' },
-]
+// Same names as the sidebar / Leads page
+const STATUS_COLUMNS = ['new', 'pending', 'complete', 'notConnected', 'holding', 'reject'].map((key) => ({
+  key,
+  label: STATUS[key].label,
+}))
 
 const COLUMN_COUNT = STATUS_COLUMNS.length + 3
 
@@ -204,7 +202,7 @@ const TeamReport = () => {
 
   const statTiles = totals ? [
     { label: 'Assigned leads', value: formatNumber(totals.total) },
-    { label: 'Completed', value: formatNumber(totals.complete), note: `${getCompletion(totals)}%` },
+    { label: STATUS.complete.label, value: formatNumber(totals.complete), note: `${getCompletion(totals)}%` },
     { label: 'Pending', value: formatNumber(totals.pending) },
     { label: 'Team members', value: formatNumber(tree.members) },
     ...(isAdmin && report?.unassigned !== null && report?.unassigned !== undefined

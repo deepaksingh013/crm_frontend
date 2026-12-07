@@ -39,7 +39,7 @@ export default function TcDashboard() {
       icon: "⏳",
     },
     {
-      title: "Completed",
+      title: "Complete",
       value: summary.totalComplete,
       subtitle: "Successful calls",
       accent: "from-emerald-500 to-green-500",

@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertCircle, ArrowDownRight, ArrowUpRight, Inbox, Minus, RefreshCw } from 'lucide-react'
+import { statusBadgeClass, statusLabel } from './leadStatus'
 
 // =========================================
 // Shared building blocks for the report pages
@@ -66,40 +67,20 @@ export const ROLE_LABELS = {
 
 export const roleLabel = (role) => ROLE_LABELS[String(role || '').toLowerCase()] || role || '—'
 
-// ---------- lead status colours (badges + charts) ----------
+// ---------- lead status names + colours (badges + charts) ----------
+// One list for the whole app: see ./leadStatus.js
 
-export const STATUS_META = {
-  New: { key: 'new', color: '#3b82f6', badge: 'bg-blue-50 text-blue-700' },
-  Pending: { key: 'pending', color: '#f59e0b', badge: 'bg-amber-50 text-amber-700' },
-  Complete: { key: 'complete', color: '#10b981', badge: 'bg-emerald-50 text-emerald-700' },
-  Reject: { key: 'reject', color: '#ef4444', badge: 'bg-red-50 text-red-700' },
-  Holding: { key: 'holding', color: '#f97316', badge: 'bg-orange-50 text-orange-700' },
-  'Not Connected': { key: 'notConnected', color: '#64748b', badge: 'bg-slate-100 text-slate-700' },
-}
-
-// camelCase key -> display label ("notConnected" -> "Not Connected")
-export const STATUS_LABEL_BY_KEY = Object.fromEntries(
-  Object.entries(STATUS_META).map(([label, meta]) => [meta.key, label])
-)
-
-export const statusColor = (statusOrKey) =>
-  STATUS_META[statusOrKey]?.color ||
-  STATUS_META[STATUS_LABEL_BY_KEY[statusOrKey]]?.color ||
-  '#94a3b8'
+export { statusColor, statusLabel } from './leadStatus'
 
 // Palette for series that are not lead statuses
 export const CHART_COLORS = ['#0b38ff', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316', '#64748b']
 
-export const StatusBadge = ({ status }) => {
-  const label = STATUS_LABEL_BY_KEY[status] || status
-  const meta = STATUS_META[label]
-
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta?.badge || 'bg-slate-100 text-slate-700'}`}>
-      {label || '—'}
-    </span>
-  )
-}
+// "Reject" -> red "Rejected" badge, same as the Leads page
+export const StatusBadge = ({ status }) => (
+  <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass(status)}`}>
+    {statusLabel(status)}
+  </span>
+)
 
 // ---------- layout ----------
 

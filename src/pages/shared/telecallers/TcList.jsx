@@ -106,7 +106,7 @@ const TcList = () => {
   const completedLeads = telecallers.reduce((sum, telecaller) => sum + getCount(telecaller, 'complete'), 0)
 
   const showTeamColumn = canFilterByTeamLeader
-  const headings = ['Telecaller', ...(showTeamColumn ? ['Team'] : []), 'Campaigns', 'New', 'Pending', 'Completed', 'Not connected', 'Holding', 'Rejected', 'Total', 'Action']
+  const headings = ['Telecaller', ...(showTeamColumn ? ['Team'] : []), 'Campaigns', 'New', 'Pending', 'Complete', 'Not Connected', 'Holding', 'Rejected', 'Total', 'Action']
   const isFiltered = Boolean(searchTerm || managerFilter || teamLeaderFilter)
 
   const summaryCards = [

@@ -34,6 +34,7 @@ import {
   formatPercent,
   roleLabel,
   statusColor,
+  statusLabel,
 } from '../../../components/reports/ReportUI'
 
 // =========================================
@@ -42,17 +43,11 @@ import {
 
 const STATUS_KEYS = ['new', 'pending', 'complete', 'reject', 'holding', 'notConnected']
 
-const STATUS_NAMES = {
-  new: 'New',
-  pending: 'Pending',
-  complete: 'Complete',
-  reject: 'Reject',
-  holding: 'Holding',
-  notConnected: 'Not Connected',
-}
+// Same names as the sidebar / Leads page ("reject" -> "Rejected")
+const STATUS_NAMES = Object.fromEntries(STATUS_KEYS.map((key) => [key, statusLabel(key)]))
 
 const SORT_LABELS = {
-  complete: 'Completed',
+  complete: 'Complete',
   total: 'Total leads',
   conversionRate: 'Conversion rate',
   connectRate: 'Connect rate',
@@ -173,10 +168,10 @@ const Leaderboard = ({ baseParams, canViewTeam, sortOptions, onFocusUser }) => {
                     <th>Conversion</th>
                     <th>Attempted</th>
                     <th>Connect rate</th>
-                    <th>Reject</th>
+                    <th>Rejected</th>
                     <th>Holding</th>
-                    <th>Not conn.</th>
-                    <th>Untouched</th>
+                    <th>Not Connected</th>
+                    <th>New + Pending</th>
                     <th>Updated</th>
                     {onFocusUser && <th>Action</th>}
                   </tr>
@@ -295,7 +290,9 @@ const PerformanceTracker = () => {
   )
 
   const statusPie = useMemo(
-    () => (summary.data?.charts?.statusDistribution || []).filter((item) => item.value > 0),
+    () => (summary.data?.charts?.statusDistribution || [])
+        .filter((item) => item.value > 0)
+        .map((item) => ({ ...item, label: statusLabel(item.key) })),
     [summary.data]
   )
 
@@ -313,10 +310,10 @@ const PerformanceTracker = () => {
       (campaigns.data?.data || []).slice(0, 10).map((item) => ({
         name: item.title,
         Complete: item.complete,
-        Reject: item.reject,
+        Rejected: item.reject,
         Holding: item.holding,
         'Not Connected': item.notConnected,
-        Untouched: item.untouched,
+        'New + Pending': item.untouched,
       })),
     [campaigns.data]
   )
@@ -395,11 +392,11 @@ const PerformanceTracker = () => {
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
               <StatCard label="Leads" value={formatNumber(kpis.total)} icon={Inbox} tone="blue" hint="assigned in range" />
-              <StatCard label="Completed" value={formatNumber(kpis.complete)} icon={CheckCircle2} tone="green" hint={`${formatPercent(kpis.conversionRate)} conversion`} />
+              <StatCard label="Complete" value={formatNumber(kpis.complete)} icon={CheckCircle2} tone="green" hint={`${formatPercent(kpis.conversionRate)} conversion`} />
               <StatCard label="Attempted" value={formatNumber(kpis.attempted)} icon={PhoneCall} tone="violet" hint={`${formatPercent(kpis.workRate)} work rate`} />
               <StatCard label="Connected" value={formatNumber(kpis.connected)} icon={Target} tone="blue" hint={`${formatPercent(kpis.connectRate)} connect rate`} />
               <StatCard label="Rejected" value={formatNumber(kpis.reject)} icon={XCircle} tone="red" hint={`${formatPercent(kpis.rejectionRate)} of leads`} />
-              <StatCard label="Untouched" value={formatNumber(kpis.untouched)} icon={Inbox} tone="amber" hint="new + pending" />
+              <StatCard label="New + Pending" value={formatNumber(kpis.untouched)} icon={Inbox} tone="amber" hint="not worked yet" />
               <StatCard label="Leads updated" value={formatNumber(activity?.leadsUpdated)} icon={PencilLine} tone="slate" hint={`${formatNumber(activity?.complete)} closed`} />
               {summary.data?.unassigned !== null && summary.data?.unassigned !== undefined ? (
                 <StatCard label="Unassigned pool" value={formatNumber(summary.data.unassigned)} icon={Inbox} tone="slate" hint="not given to anyone" />
@@ -452,8 +449,8 @@ const PerformanceTracker = () => {
                       <Legend wrapperStyle={{ fontSize: 11 }} />
                       <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#0b38ff" fill="url(#perfAssigned)" strokeWidth={2} />
                       <Area type="monotone" dataKey="updated" name="Updated" stroke="#8b5cf6" fill="url(#perfUpdated)" strokeWidth={2} />
-                      <Area type="monotone" dataKey="updatedComplete" name="Closed (complete)" stroke="#10b981" fill="none" strokeWidth={2} />
-                      <Area type="monotone" dataKey="updatedReject" name="Rejected" stroke="#ef4444" fill="none" strokeWidth={1.5} />
+                      <Area type="monotone" dataKey="updatedComplete" name="Complete" stroke={statusColor('complete')} fill="none" strokeWidth={2} />
+                      <Area type="monotone" dataKey="updatedReject" name="Rejected" stroke={statusColor('reject')} fill="none" strokeWidth={1.5} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -587,10 +584,10 @@ const PerformanceTracker = () => {
                       <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
                       <Tooltip />
                       <Bar dataKey="Complete" stackId="c" fill={statusColor('complete')} />
-                      <Bar dataKey="Reject" stackId="c" fill={statusColor('reject')} />
+                      <Bar dataKey="Rejected" stackId="c" fill={statusColor('reject')} />
                       <Bar dataKey="Holding" stackId="c" fill={statusColor('holding')} />
                       <Bar dataKey="Not Connected" stackId="c" fill={statusColor('notConnected')} />
-                      <Bar dataKey="Untouched" stackId="c" fill="#fcd34d" />
+                      <Bar dataKey="New + Pending" stackId="c" fill={statusColor('pending')} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

@@ -10,6 +10,7 @@ import { apiGet, apiPost } from '../../../redux/apiMethods'
 import toast from 'react-hot-toast'
 import Cookies from 'js-cookie'
 import { useIsAdmin } from '../../../hooks/useAuth'
+import { statusBadgeClass, statusLabel } from '../../../components/reports/leadStatus'
 
 const API_BASE_URL = process.env.REACT_APP_API_URL
 const PAGE_SIZE = 10
@@ -72,7 +73,7 @@ const STATUS_TABS = [
     value: 'Not Connected',
   },
   {
-    label: 'Completed',
+    label: 'Complete',
     value: 'Complete',
   },
   {
@@ -89,50 +90,10 @@ const STATUS_TABS = [
   },
 ]
 
-const getStatusLabel = (status) => {
-  const normalizedStatus = String(status || '')
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '')
+// Same names + colours as the sidebar and dashboard
+const getStatusLabel = (status) => (status ? statusLabel(status) : 'N/A')
 
-  const labels = {
-    new: 'New leads',
-    pending: 'Pending',
-    complete: 'Completed',
-    completed: 'Completed',
-    connected: 'Completed',
-    notconnected: 'Not contacted',
-    holding: 'Holding',
-    hold: 'Holding',
-    reject: 'Rejected',
-    rejected: 'Rejected',
-  }
-
-  return labels[normalizedStatus] || status || 'N/A'
-}
-
-const getStatusClass = (status) => {
-  const normalizedStatus = String(status || '')
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '')
-
-  const classes = {
-    new: 'bg-blue-50 text-blue-700',
-    pending: 'bg-amber-50 text-amber-700',
-    complete: 'bg-emerald-50 text-emerald-700',
-    completed: 'bg-emerald-50 text-emerald-700',
-    connected: 'bg-emerald-50 text-emerald-700',
-    notconnected: 'bg-slate-100 text-slate-700',
-    holding: 'bg-orange-50 text-orange-700',
-    hold: 'bg-orange-50 text-orange-700',
-    reject: 'bg-red-50 text-red-700',
-    rejected: 'bg-red-50 text-red-700',
-  }
-
-  return (
-    classes[normalizedStatus] ||
-    'bg-slate-100 text-slate-700'
-  )
-}
+const getStatusClass = (status) => statusBadgeClass(status)
 
 const getPaginationItems = (currentPage, pageCount) => {
   const total = Math.max(Number(pageCount) || 1, 1)
