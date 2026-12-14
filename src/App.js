@@ -24,15 +24,18 @@ import GlobalLeadSearch from './pages/shared/leads/GlobalLeadSearch'
 
 import { setUserFromCookies } from './features/auth/authSlice'
 import CommingSoon from './components/CommingSoon'
-import TcDashboard from './pages/telecaller/dashboard/Dashboard'
+import HomeDashboard from './pages/shared/dashboard/Dashboard'
+import PerformanceTracker from './pages/shared/performance/PerformanceTracker'
+import OverdueLeads from './pages/shared/overdue/OverdueLeads'
+import DuplicateLeads from './pages/shared/duplicates/DuplicateLeads'
 import SalesManagment from './pages/telecaller/sales-management/SalesManagment'
 import TcList from './pages/shared/telecallers/TcList'
 import TcDetails from './pages/shared/telecallers/TcDetails'
 import UserApproval from './pages/shared/user-approval/UserApproval'
 import { useAuth } from './hooks/useAuth'
 
-// Admin / manager / TL dashboards are hidden for now (static),
-// so they go straight to the first sidebar menu: User Management.
+// "/" sends everyone to their role's dashboard
+// (all roles use the same role-scoped HomeDashboard)
 const RoleDashboard = () => {
   const { role } = useAuth()
 
@@ -42,13 +45,13 @@ const RoleDashboard = () => {
     case 'tl':
     case 'teamleader':
     case 'team leader':
-      return <Navigate to="/users" replace />
+      return <Navigate to="/dashboard" replace />
     case 'tc':
     case 'telecaller':
     case 'tele caller':
     case 'tele-caller':
     case 'agent':
-      return <TcDashboard />
+      return <Navigate to="/tc/dashboard" replace />
     default:
       return <Navigate to="/login" replace />
   }
@@ -113,25 +116,17 @@ function App() {
             path="/dashboard"
             element={
               <MainLayout>
-                <RoleDashboard />
+                <HomeDashboard />
               </MainLayout>
             }
           />
           <Route
             path="/manager/dashboard"
-            element={
-              <MainLayout>
-                <RoleDashboard />
-              </MainLayout>
-            }
+            element={<Navigate to="/dashboard" replace />}
           />
           <Route
             path="/tl/dashboard"
-            element={
-              <MainLayout>
-                <RoleDashboard />
-              </MainLayout>
-            }
+            element={<Navigate to="/dashboard" replace />}
           />
           <Route
             path="/users"
@@ -214,7 +209,32 @@ function App() {
             path="/tc/dashboard"
             element={
               <MainLayout>
-                <TcDashboard />
+                <HomeDashboard />
+              </MainLayout>
+            }
+          />
+          {/* Reports built on /api/performance, /api/overdue, /api/duplicates */}
+          <Route
+            path="/performance"
+            element={
+              <MainLayout>
+                <PerformanceTracker />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/overdue"
+            element={
+              <MainLayout>
+                <OverdueLeads />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/duplicates"
+            element={
+              <MainLayout>
+                <DuplicateLeads />
               </MainLayout>
             }
           />

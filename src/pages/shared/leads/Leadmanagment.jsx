@@ -89,16 +89,16 @@ const Leadmanagment = () => {
                   Campaign
                 </th>
                 <th>
-                  New leads
+                  New
                 </th>
                 <th>
                   Pending
                 </th>
                 <th>
-                  Not contacted
+                  Not Connected
                 </th>
                 <th>
-                  Completed
+                  Complete
                 </th>
                 <th>
                   Holding

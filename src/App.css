@@ -331,3 +331,12 @@ body {
   }
 }
 
+
+/* Sidebar menu: still scrolls on very short screens, but no visible scrollbar */
+.sidebar-scroll {
+  scrollbar-width: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  display: none;
+}

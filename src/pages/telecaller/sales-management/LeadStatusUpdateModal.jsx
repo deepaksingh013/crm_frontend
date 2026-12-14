@@ -15,7 +15,7 @@ const STATUS_OPTIONS = [
   },
   {
     value: 'rejected',
-    label: 'Reject',
+    label: 'Rejected',
     description: 'Lead has been rejected',
     icon: Ban,
     iconClass: 'text-rose-600',
