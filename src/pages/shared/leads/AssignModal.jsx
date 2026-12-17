@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import Cookies from 'js-cookie'
+import { Check, Search, X } from 'lucide-react'
 import { useAuth } from '../../../hooks/useAuth'
 
 const API_BASE_URL = process.env.REACT_APP_API_URL
@@ -50,6 +51,19 @@ const normalizeRole = (role) => {
 
   return normalized
 }
+
+const getUserName = (user, fallback = '') =>
+  user?.name ||
+  user?.fullName ||
+  user?.username ||
+  user?.email ||
+  fallback
+
+// Tailwind 3 can't add /opacity to a var() colour, so primary tints use color-mix
+const PRIMARY_TINT = '[background:color-mix(in_srgb,var(--primary)_10%,transparent)]'
+
+const inputClass =
+  'w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:[--tw-ring-color:color-mix(in_srgb,var(--primary)_18%,transparent)] disabled:opacity-50'
 
 const AssignModal = ({
   open,
@@ -197,20 +211,25 @@ const AssignModal = ({
 
       if (!search) return true
 
-      const name = String(
-        u?.name ||
-          u?.fullName ||
-          u?.username ||
-          u?.email ||
-          ''
-      ).toLowerCase()
-
+      const name = String(getUserName(u)).toLowerCase()
       const email = String(u?.email || '').toLowerCase()
       const role = getRoleLabel(u).toLowerCase()
 
       return name.includes(search) || email.includes(search) || role.includes(search)
     })
   }, [users, searchTc, selectedRole, roleOptions, currentRole])
+
+  // Close on Escape
+  useEffect(() => {
+    if (!open) return undefined
+
+    const handleKey = (event) => {
+      if (event.key === 'Escape' && !isAssigning) onClose()
+    }
+
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [open, isAssigning, onClose])
 
   const handleRoleChange = (event) => {
     setSelectedRole(event.target.value)
@@ -273,16 +292,25 @@ const AssignModal = ({
     (u) => (u?._id || u?.id) === selectedTcId
   )
 
-  const selectedTcName =
-    selectedUser?.name ||
-    selectedUser?.fullName ||
-    selectedUser?.username ||
-    selectedUser?.email ||
-    tcOptions.find((t) => t.id === selectedTcId)?.name ||
-    selectedTcId
+  const selectedTcName = getUserName(
+    selectedUser,
+    tcOptions.find((t) => t.id === selectedTcId)?.name || selectedTcId
+  )
+
+  const showRoleSelect = roleOptions.length > 0
+  const roleIsFiltered = showRoleSelect ? Boolean(selectedRole) : currentRole === 'tl'
+  const needsRole = showRoleSelect && !selectedRole
+  const leadsToAssign = hasSelectedLeads ? selectedLeadIds.length : Number(assignCount) || 0
+  const canSubmit = !isAssigning && Boolean(selectedTcId) && leadsToAssign > 0
+
+  const emptyBox = (message) => (
+    <div className="rounded-xl border border-dashed border-[var(--border)] p-6 text-center text-sm text-[var(--muted)]">
+      {message}
+    </div>
+  )
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Overlay */}
       <div
         className="fixed inset-0 bg-black/40"
@@ -290,251 +318,257 @@ const AssignModal = ({
       />
 
       {/* Modal */}
-      <div className="relative z-10 w-full max-w-md rounded-2xl bg-[var(--surface)] p-6 shadow-lg">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="assign-modal-title"
+        className="relative z-10 flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[var(--surface)] shadow-2xl"
+      >
         {/* Header */}
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[var(--text)]">
-            Assign Leads
-          </h2>
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-6 py-3">
+          <div>
+            <h2 id="assign-modal-title" className="text-lg font-semibold text-[var(--text)]">
+              Assign Leads
+            </h2>
+            <p className="mt-0.5 text-sm text-[var(--muted)]">
+              {hasSelectedLeads
+                ? `${selectedLeadIds.length} selected lead${selectedLeadIds.length === 1 ? '' : 's'} will be assigned`
+                : 'Choose how many leads to assign and who gets them'}
+            </p>
+          </div>
 
           <button
             type="button"
             onClick={onClose}
             disabled={isAssigning}
-            className="text-xl text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50"
+            aria-label="Close"
+            className="rounded-full p-1.5 text-[var(--muted)] transition hover:bg-[var(--surface-alt)] hover:text-[var(--text)] disabled:opacity-50"
           >
-            ×
+            <X size={18} />
           </button>
         </div>
-        {/* Number of leads */}
-        {!hasSelectedLeads && (
-          <div className="mb-4">
-            <label className="mb-1 block text-sm text-[var(--muted)]">
-              Number of leads
-            </label>
 
-            <input
-              type="number"
-              value={assignCount}
-              onChange={(e) => {
-                setAssignCount(e.target.value)
-                setLocalError(null)
-              }}
-              disabled={isAssigning}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[var(--text)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
-              placeholder="Enter number of leads"
-            />
-          </div>
-        )}
+        {/* Body: only the user list shrinks/scrolls, so rows never get cut by the footer */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-3">
+          <div className={`grid shrink-0 gap-3 ${showRoleSelect ? 'sm:grid-cols-2' : ''}`}>
+            {/* Number of leads / selected leads */}
+            {hasSelectedLeads ? (
+              <div className="flex items-center rounded-xl border [border-color:color-mix(in_srgb,var(--primary)_30%,transparent)] [background:color-mix(in_srgb,var(--primary)_5%,transparent)] px-3.5 py-2.5 text-sm text-[var(--text)] sm:self-end">
+                Assigning {selectedLeadIds.length} selected lead{selectedLeadIds.length === 1 ? '' : 's'}
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="assign-count" className="mb-1.5 block text-sm font-medium text-[var(--muted)]">
+                  Number of leads
+                </label>
+                <input
+                  id="assign-count"
+                  type="number"
+                  min={1}
+                  value={assignCount}
+                  onChange={(e) => {
+                    setAssignCount(e.target.value)
+                    setLocalError(null)
+                  }}
+                  disabled={isAssigning}
+                  className={inputClass}
+                  placeholder="Enter number of leads"
+                />
+              </div>
+            )}
 
-        {/* Selected Leads Info */}
-        {hasSelectedLeads && (
-          <div className="mb-4 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-3 text-sm text-[var(--text)]">
-            Assigning the selected leads to the chosen user.
-          </div>
-        )}
-
-        {/* Select TC */}
-        <div className="mb-4">
-          <label className="mb-2 block text-sm text-[var(--muted)]">
-            Assign to
-          </label>
-
-          {roleOptions.length > 0 && (
-            <select
-              value={selectedRole}
-              onChange={handleRoleChange}
-              disabled={isAssigning || usersLoading}
-              className="mb-3 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[var(--text)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
-            >
-              <option value="">Select role</option>
-              {roleOptions.map(({ label, value }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          )}
-
-          {roleOptions.length > 0 && !selectedRole ? (
-            <div className="rounded-xl border border-[var(--border)] p-4 text-center text-sm text-[var(--muted)]">
-              Select a role to view available users.
-            </div>
-          ) : (
-          <>
-          {/* Search Input */}
-          <div className="relative mb-3">
-            <input
-              type="text"
-              value={searchTc}
-              onChange={(e) => {
-                setSearchTc(e.target.value)
-                setLocalError(null)
-              }}
-              disabled={isAssigning || usersLoading}
-              placeholder="Search by name, email or role..."
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 pr-10 text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
-            />
-
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">
-              🔍
-            </span>
+            {/* Role */}
+            {showRoleSelect && (
+              <div>
+                <label htmlFor="assign-role" className="mb-1.5 block text-sm font-medium text-[var(--muted)]">
+                  Assign to
+                </label>
+                <select
+                  id="assign-role"
+                  value={selectedRole}
+                  onChange={handleRoleChange}
+                  disabled={isAssigning || usersLoading}
+                  className={inputClass}
+                >
+                  <option value="">Select role</option>
+                  {roleOptions.map(({ label, value }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {/* Loading */}
-          {usersLoading ? (
-            <div className="rounded-xl border border-[var(--border)] p-4 text-center text-sm text-[var(--muted)]">
-              Loading users...
+          {/* Users */}
+          <div className="flex min-h-0 flex-col">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-sm font-medium text-[var(--muted)]">
+                {showRoleSelect ? 'Select user' : 'Assign to'}
+              </span>
+              {!needsRole && !usersLoading && !usersError && (
+                <span className="text-xs text-[var(--muted)]">
+                  {filteredUsers.length} user{filteredUsers.length === 1 ? '' : 's'}
+                  {searchTc.trim() ? ' found' : ''}
+                </span>
+              )}
             </div>
-          ) : usersError ? (
-            <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-500">
-              {usersError}
-            </div>
-          ) : filteredUsers.length > 0 ? (
-            <>
-                <div className="grid max-h-52 grid-cols-1 gap-2 overflow-auto pr-1">
-                  {filteredUsers.map((u) => {
-                    const tcId = u?._id || u?.id
 
-                    const tcName =
-                      u?.name ||
-                      u?.fullName ||
-                      u?.username ||
-                      u?.email ||
-                      tcId
+            {needsRole ? (
+              emptyBox('Select a role to view available users.')
+            ) : (
+              <>
+                {/* Search Input */}
+                <div className="relative mb-2">
+                  <Search
+                    size={16}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                  />
+                  <input
+                    type="text"
+                    value={searchTc}
+                    onChange={(e) => {
+                      setSearchTc(e.target.value)
+                      setLocalError(null)
+                    }}
+                    disabled={isAssigning || usersLoading}
+                    placeholder="Search by name, email or role..."
+                    className={`${inputClass} pl-10`}
+                  />
+                </div>
 
-                    const isSelected = selectedTcId === tcId
+                {usersLoading ? (
+                  emptyBox('Loading users...')
+                ) : usersError ? (
+                  <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-500">
+                    {usersError}
+                  </div>
+                ) : filteredUsers.length > 0 ? (
+                  // Two columns, height = exactly 5 rows (10 users, no half row); shrinks on short screens
+                  <div className="grid max-h-[calc(19rem+12px)] min-h-[4rem] grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-1.5 sm:grid-cols-2">
+                    {filteredUsers.map((u) => {
+                      const tcId = u?._id || u?.id
+                      const tcName = getUserName(u, tcId)
+                      const isSelected = selectedTcId === tcId
 
-                    return (
-                      <button
-                        key={tcId}
-                        type="button"
-                        disabled={isAssigning}
-                        onClick={() => handleTcClick(tcId)}
-                        className={`w-full rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                          isSelected
-                            ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                            : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-alt)]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="truncate font-medium text-[var(--text)]">
+                      return (
+                        <button
+                          key={tcId}
+                          type="button"
+                          disabled={isAssigning}
+                          onClick={() => handleTcClick(tcId)}
+                          aria-pressed={isSelected}
+                          title={u?.email || tcName}
+                          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isSelected
+                              ? `border-[var(--primary)] ${PRIMARY_TINT} ring-1 ring-[var(--primary)]`
+                              : 'border-[var(--border)] bg-[var(--surface)] hover:[border-color:color-mix(in_srgb,var(--primary)_40%,transparent)]'
+                          }`}
+                        >
+                          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${PRIMARY_TINT} text-sm font-semibold uppercase text-[var(--primary)]`}>
+                            {String(tcName).charAt(0)}
+                          </span>
+
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium leading-5 text-[var(--text)]">
                               {tcName}
-                            </div>
-
+                            </span>
                             {u?.email && u?.name && (
-                              <div className="truncate text-xs text-[var(--muted)]">
+                              <span className="block truncate text-xs leading-4 text-[var(--muted)]">
                                 {u.email}
-                              </div>
+                              </span>
                             )}
-                          </div>
+                          </span>
 
-                          <div className="flex shrink-0 items-center gap-2">
-                            {getRoleLabel(u) && (
-                              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-medium text-[var(--muted)]">
+                          {isSelected ? (
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white">
+                              <Check size={13} strokeWidth={3} />
+                            </span>
+                          ) : (
+                            !roleIsFiltered && getRoleLabel(u) && (
+                              <span className="shrink-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted)]">
                                 {getRoleLabel(u)}
                               </span>
-                            )}
+                            )
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : users.length > 0 || tcOptions.length > 0 ? (
+                  searchTc.trim() || (showRoleSelect && selectedRole) ? (
+                    emptyBox(searchTc.trim() ? `No user found for "${searchTc}"` : 'No users available for this role.')
+                  ) : tcOptions.length > 0 ? (
+                    <select
+                      value={selectedTcId}
+                      onChange={(e) => {
+                        setSelectedTcId(e.target.value)
+                        setLocalError(null)
+                      }}
+                      disabled={isAssigning}
+                      className={inputClass}
+                    >
+                      <option value="">Select user</option>
 
-                            {isSelected && (
-                              <span className="text-sm font-semibold text-[var(--primary)]">
-                                Selected ✓
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
+                      {tcOptions.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    emptyBox('No users available.')
+                  )
+                ) : (
+                  emptyBox('No users available.')
+                )}
+              </>
+            )}
+          </div>
 
-              {/* Result Count */}
-              {searchTc.trim() && filteredUsers.length > 0 && (
-                <div className="mt-2 text-xs text-[var(--muted)]">
-                  {filteredUsers.length} user
-                  {filteredUsers.length === 1 ? '' : 's'} found
-                </div>
-              )}
-            </>
-          ) : users.length > 0 || tcOptions.length > 0 ? (
-            searchTc.trim() || (roleOptions.length > 0 && selectedRole) ? (
-              <div className="rounded-xl border border-[var(--border)] p-4 text-center text-sm text-[var(--muted)]">
-                {searchTc.trim() ? `No user found for "${searchTc}"` : 'No users available for this role.'}
-              </div>
-            ) : tcOptions.length > 0 ? (
-            <select
-              value={selectedTcId}
-              onChange={(e) => {
-                setSelectedTcId(e.target.value)
-                setLocalError(null)
-              }}
-              disabled={isAssigning}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[var(--text)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
-            >
-              <option value="">Select user</option>
-
-              {tcOptions.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            ) : (
-              <div className="rounded-xl border border-[var(--border)] p-4 text-center text-sm text-[var(--muted)]">
-                No users available.
-              </div>
-            )
-          ) : (
-            <div className="rounded-xl border border-[var(--border)] p-4 text-center text-sm text-[var(--muted)]">
-              No users available.
+          {/* Backend Error */}
+          {localError && (
+            <div className="shrink-0 rounded-xl bg-red-50 p-3 text-sm text-red-500">
+              {localError}
             </div>
-          )}
-          </>
           )}
         </div>
 
-        {/* Selected TC */}
-        {selectedTcId && (
-          <div className="mb-4 rounded-xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-3">
-            <div className="text-xs text-[var(--muted)]">
-              Selected user
-            </div>
+        {/* Footer: summary + actions */}
+        <div className="flex flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface-alt)] px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 truncate text-sm text-[var(--muted)]">
+            {selectedTcId ? (
+              <>
+                Assigning <span className="font-semibold text-[var(--text)]">{leadsToAssign}</span> lead{leadsToAssign === 1 ? '' : 's'} to{' '}
+                <span className="font-semibold text-[var(--text)]">{selectedTcName}</span>
+              </>
+            ) : (
+              'Select a user to continue'
+            )}
+          </p>
 
-            <div className="mt-1 font-medium text-[var(--text)]">
-              {selectedTcName}
-            </div>
+          <div className="flex shrink-0 justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isAssigning}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition hover:bg-[var(--surface-alt)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!canSubmit}
+              className="rounded-xl bg-[var(--primary)] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isAssigning
+                ? 'Assigning...'
+                : hasSelectedLeads
+                  ? 'Assign Selected'
+                  : 'Assign'}
+            </button>
           </div>
-        )}
-
-        {/* Backend Error */}
-        {localError && (
-          <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-500">
-            {localError}
-          </div>
-        )}
-
-        {/* Buttons */}
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isAssigning}
-            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isAssigning}
-            className="rounded-xl bg-[var(--primary)] px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isAssigning
-              ? 'Assigning...'
-              : hasSelectedLeads
-                ? 'Assign Selected'
-                : 'Assign'}
-          </button>
         </div>
       </div>
     </div>
